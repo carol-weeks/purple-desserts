@@ -1,0 +1,17 @@
+{ pkgs ? import <nixpkgs> {} }:
+pkgs.python3Packages.buildPythonApplication {
+  pname = "purple-place";
+  version = "1.0";
+  format = "other";
+  src = ./.;
+  nativeBuildInputs = [ pkgs.wrapGAppsHook3 pkgs.gobject-introspection ];
+  buildInputs = [ pkgs.gtk3 pkgs.glib pkgs.at-spi2-core ];
+  propagatedBuildInputs = [ pkgs.python3Packages.pygobject3 ];
+  dontBuild = true;
+  dontWrapGApps = true;
+  installPhase = "install -Dm755 purple_place.py $out/bin/purple-place";
+  preFixup = ''
+    makeWrapperArgs+=("''${gappsWrapperArgs[@]}" --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.pulseaudio pkgs.alsa-utils ]})
+  '';
+  meta.description = "Purble Pairs, Purble Shop and Comfy Cakes: blind-accessible GTK3 games hub";
+}
