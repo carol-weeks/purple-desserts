@@ -1,5 +1,5 @@
 /*
- * Purple Place for Android. Shows the game (assets/www) in a WebView and connects it
+ * Purple Desserts for Android. Shows the game (assets/www) in a WebView and connects it
  * to Android: TalkBack announcements, the phone's text-to-speech voice, keeping the screen
  * on, and the Back button.
  * Copyright (C) 2026 carol. GNU AGPL v3 or later.
@@ -47,7 +47,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         web.setWebViewClient(new AssetClient());
         web.setWebChromeClient(new android.webkit.WebChromeClient());
         web.addJavascriptInterface(new Bridge(), "AppNative");
-        web.setContentDescription("Purple Place game");
+        web.setContentDescription("Purple Desserts game");
         setContentView(web);
         tts = new TextToSpeech(this, this);
         if (state != null) web.restoreState(state);

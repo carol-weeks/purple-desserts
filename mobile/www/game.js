@@ -1,4 +1,4 @@
-// Purple Place for Android: Purble Pairs, Purble Shop, Comfy Cakes.
+// Purple Desserts for Android: Purple Desserts Pairs, Purple Desserts Shop, Comfy Cakes.
 "use strict";
 const SOUNDS = { click: [[440,.05]], flip: [[660,.07]], match: [[660,.1],[880,.15]], wrong: [[220,.25]],
   bake: [[300,.1],[400,.1],[500,.1],[700,.2]], win: [[523,.12],[659,.12],[784,.12],[1047,.3]], lose: [[392,.2],[330,.2],[262,.4]] };
@@ -36,7 +36,7 @@ function pairs() {
     }
     refresh();
   }
-  refresh(); say("Purble Pairs. Find the matching pairs. There are 16 cards in a 4 by 4 grid. Tap a card to flip it. With TalkBack, double tap.");
+  refresh(); say("Purple Desserts Pairs. Find the matching pairs. There are 16 cards in a 4 by 4 grid. Tap a card to flip it. With TalkBack, double tap.");
 }
 function shop() {
   const COLORS = ["Red","Blue","Green","Yellow","Purple","Orange"], secret = shuffle([...COLORS]).slice(0, 4);
@@ -54,7 +54,7 @@ function shop() {
     else { play("click"); say(t + ` ${10 - n} guesses left.`); }
   }));
   const list = el("ul"); main.append(el("h2", { textContent: "Guess history" }), list);
-  say("Purble Shop. Crack the secret pattern of 4 colors. Colors never repeat. Choose a color for each slot, then press Check my guess. You get 10 guesses.");
+  say("Purple Desserts Shop. Crack the secret pattern of 4 colors. Colors never repeat. Choose a color for each slot, then press Check my guess. You get 10 guesses.");
 }
 function cakes() {
   const OPTS = { Flavor: ["Vanilla","Chocolate","Strawberry","Lemon"], Shape: ["Round","Square","Heart"], Icing: ["White","Pink","Brown","Yellow"], Topping: ["Cherry","Sprinkles","Candle","Nuts"] };
@@ -76,12 +76,12 @@ function cakes() {
   }));
   say("Comfy Cakes. Match each order, then press Bake the cake. " + next());
 }
-const GAMES = { "Purble Pairs": pairs, "Purble Shop": shop, "Comfy Cakes": cakes };
+const GAMES = { "Purple Desserts Pairs": pairs, "Purple Desserts Shop": shop, "Comfy Cakes": cakes };
 function start(name) { round++; game = name; main.textContent = ""; $("bar").hidden = false; $("title").textContent = name; $("title").focus(); GAMES[name](); }
 function menu() {
-  round++; game = null; main.textContent = ""; $("bar").hidden = true; $("title").textContent = "Purple Place"; $("title").focus();
+  round++; game = null; main.textContent = ""; $("bar").hidden = true; $("title").textContent = "Purple Desserts"; $("title").focus();
   for (const n in GAMES) main.append(button(n, () => start(n)));
-  main.append(settingsPanel()); say("Welcome to Purple Place. Choose a game.");
+  main.append(settingsPanel()); say("Welcome to Purple Desserts. Choose a game.");
 }
 $("menuBtn").onclick = menu; $("newBtn").onclick = () => start(game);
 window.appBack = () => { if (!game) return false; menu(); return true; };

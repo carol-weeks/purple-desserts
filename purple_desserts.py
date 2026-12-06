@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Purple Place - three accessible games in one hub: Purble Pairs, Purble Shop, Comfy Cakes.
+"""Purple Desserts - three accessible games in one hub: Purple Desserts Pairs, Purple Desserts Shop, Comfy Cakes.
 GTK3, fully keyboard playable, labelled for Orca, with sound effects."""
 import os, sys, random, math, struct, wave, shutil, subprocess
 from collections import Counter
@@ -15,7 +15,7 @@ SOUNDS = {
     "win": [(523, .12), (659, .12), (784, .12), (1047, .3)],
     "lose": [(392, .2), (330, .2), (262, .4)],
 }
-SOUND_DIR = os.path.join(GLib.get_user_cache_dir(), "purple-place")
+SOUND_DIR = os.path.join(GLib.get_user_cache_dir(), "purple-desserts")
 PLAYER = shutil.which("paplay") or shutil.which("aplay")
 
 
@@ -64,10 +64,10 @@ def labelled(text, widget):
     return box
 
 
-# ---------- Purble Pairs ----------
+# ---------- Purple Desserts Pairs ----------
 class Pairs(Gtk.Box):
     NAMES = ["Star", "Moon", "Sun", "Heart", "Cloud", "Flower", "Fish", "Bell"]
-    title = "Purble Pairs"
+    title = "Purple Desserts Pairs"
     intro = ("Find the matching pairs. There are 16 cards in a 4 by 4 grid. "
              "Press Enter on a card to flip it. Tab or arrow keys move between cards.")
 
@@ -130,10 +130,10 @@ class Pairs(Gtk.Box):
         return False
 
 
-# ---------- Purble Shop ----------
+# ---------- Purple Desserts Shop ----------
 class Shop(Gtk.Box):
     COLORS = ["Red", "Blue", "Green", "Yellow", "Purple", "Orange"]
-    title = "Purble Shop"
+    title = "Purple Desserts Shop"
     intro = ("Crack the secret pattern of 4 colors. Colors never repeat. Choose a color for each slot, "
              "then press Check. You get 10 guesses. You are told how many are in the right place "
              "and how many are the right color in the wrong place.")
@@ -246,7 +246,7 @@ class Cakes(Gtk.Box):
 # ---------- hub ----------
 class Window(Gtk.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="Purple Place", default_width=640, default_height=560)
+        super().__init__(application=app, title="Purple Desserts", default_width=640, default_height=560)
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=10)
         self.add(root)
         bar = Gtk.Box(spacing=6)
@@ -265,7 +265,7 @@ class Window(Gtk.ApplicationWindow):
         root.pack_start(self.status, False, False, 0)
 
         menu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        head = Gtk.Label(label="Welcome to Purple Place. Choose a game.", xalign=0)
+        head = Gtk.Label(label="Welcome to Purple Desserts. Choose a game.", xalign=0)
         menu.pack_start(head, False, False, 0)
         self.games = {}
         for n, cls in enumerate((Pairs, Shop, Cakes), 1):
@@ -294,8 +294,8 @@ class Window(Gtk.ApplicationWindow):
         self.game = None
         self.stack.set_visible_child_name("menu")
         self.back.hide(); self.newb.hide()
-        self.set_title("Purple Place")
-        self.say("Main menu. Press 1 for Purble Pairs, 2 for Purble Shop, 3 for Comfy Cakes, Q to quit.")
+        self.set_title("Purple Desserts")
+        self.say("Main menu. Press 1 for Purple Desserts Pairs, 2 for Purple Desserts Shop, 3 for Comfy Cakes, Q to quit.")
         self.first_btn.grab_focus()
 
     def start(self, g):
@@ -305,7 +305,7 @@ class Window(Gtk.ApplicationWindow):
         g.new_game()
         self.stack.set_visible_child_name(g.title)
         self.back.show(); self.newb.show()
-        self.set_title("Purple Place - " + g.title)
+        self.set_title("Purple Desserts - " + g.title)
         if g.title != "Comfy Cakes":
             self.say(g.title + ". " + g.intro)
         g.first_widget().grab_focus()

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build Purple Place for Android: cd mobile/android && nix-shell sdk.nix --run ./build.sh
-# Makes build/PurplePlace.apk with the game from ../www, signed with release.keystore.
+# Build Purple Desserts for Android: cd mobile/android && nix-shell sdk.nix --run ./build.sh
+# Makes build/PurpleDesserts.apk with the game from ../www, signed with release.keystore.
 # Keep release.keystore and its password file safe (they are not in git):
 # phones only accept updates signed with the same key.
 set -euo pipefail
@@ -30,6 +30,6 @@ if [ ! -f release.keystore ]; then
     -dname "CN=Purple Place" >/dev/null 2>&1
 fi
 "$BT/apksigner" sign --ks release.keystore --ks-key-alias purpleplace \
-  --ks-pass file:release.keystore.password --out build/PurplePlace.apk build/aligned.apk
-"$BT/apksigner" verify build/PurplePlace.apk
-echo "Built build/PurplePlace.apk"
+  --ks-pass file:release.keystore.password --out build/PurpleDesserts.apk build/aligned.apk
+"$BT/apksigner" verify build/PurpleDesserts.apk
+echo "Built build/PurpleDesserts.apk"
