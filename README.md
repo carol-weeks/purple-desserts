@@ -3,3 +3,8 @@ Blind-accessible GTK3 games hub for Sona Lennox (Nix): Purble Pairs, Purble Shop
 
 Build and run: `nix-build && ./result/bin/purple-place`
 Keys: 1/2/3 pick a game, Alt+M menu, Alt+N new game, Esc back to menu. Every control is labelled for Orca.
+
+## Android
+
+The Android app is in `mobile/`. Build it with `cd mobile/android && nix-shell sdk.nix --run ./build.sh`.
+Keep `mobile/android/release.keystore` and its password file safe. They are not in git, and updates must be signed with the same key.
