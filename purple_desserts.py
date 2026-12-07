@@ -282,6 +282,7 @@ class Window(Gtk.ApplicationWindow):
         menu.pack_start(q, False, False, 0)
         self.stack.add_named(menu, "menu")
         self.game = None
+        self.speak_id = 0
         self.connect("key-press-event", self.on_key)
         make_sounds()
         self.show_all()
@@ -289,6 +290,18 @@ class Window(Gtk.ApplicationWindow):
 
     def say(self, text):
         self.status.set_text(text)
+        # Wait a moment so Orca's focus message doesn't cut this off; only the latest message is read.
+        if self.speak_id:
+            GLib.source_remove(self.speak_id)
+        self.speak_id = GLib.timeout_add(200, self.announce, text)
+
+    def announce(self, text):
+        self.speak_id = 0
+        try:
+            self.get_accessible().emit("announcement", text)
+        except TypeError:
+            pass  # accessibility library too old to announce
+        return False
 
     def show_menu(self):
         self.game = None

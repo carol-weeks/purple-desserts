@@ -1,7 +1,7 @@
 { pkgs ? import <nixpkgs> {} }:
 pkgs.python3Packages.buildPythonApplication {
   pname = "purple-desserts";
-  version = "1.1";
+  version = "1.2";
   format = "other";
   src = ./.;
   nativeBuildInputs = [ pkgs.wrapGAppsHook3 pkgs.gobject-introspection ];
