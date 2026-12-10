@@ -1,7 +1,7 @@
 { pkgs ? import <nixpkgs> {} }:
 pkgs.python3Packages.buildPythonApplication {
   pname = "purple-desserts";
-  version = "1.2";
+  version = "2.0";
   format = "other";
   src = ./.;
   nativeBuildInputs = [ pkgs.wrapGAppsHook3 pkgs.gobject-introspection ];
@@ -9,7 +9,10 @@ pkgs.python3Packages.buildPythonApplication {
   propagatedBuildInputs = [ pkgs.python3Packages.pygobject3 ];
   dontBuild = true;
   dontWrapGApps = true;
-  installPhase = "install -Dm755 purple_desserts.py $out/bin/purple-desserts";
+  installPhase = ''
+    install -Dm755 purple_desserts.py $out/bin/purple-desserts
+    install -Dm644 -t $out/share/purple-desserts/sounds sounds/*.wav
+  '';
   preFixup = ''
     makeWrapperArgs+=("''${gappsWrapperArgs[@]}" --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.pulseaudio pkgs.alsa-utils ]})
   '';

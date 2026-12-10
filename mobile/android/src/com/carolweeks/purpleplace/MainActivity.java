@@ -125,6 +125,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             if (p.endsWith(".js")) return "application/javascript";
             if (p.endsWith(".css")) return "text/css";
             if (p.endsWith(".png")) return "image/png";
+            if (p.endsWith(".wav")) return "audio/wav";
             return "application/octet-stream";
         }
     }
