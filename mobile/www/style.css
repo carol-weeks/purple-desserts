@@ -24,3 +24,4 @@ fieldset{border:2px solid var(--line);border-radius:10px;margin:6px 0}legend{fon
 input[type=radio]{width:28px;height:28px;vertical-align:middle}
 .hint{font-size:.8em}
 #bar{flex-wrap:wrap}#bar button{flex:1 1 30%}
+.letters{font-size:1.6em;font-weight:bold;letter-spacing:.15em;color:var(--line)}

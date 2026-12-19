@@ -1,7 +1,7 @@
 { pkgs ? import <nixpkgs> {} }:
 pkgs.python3Packages.buildPythonApplication {
   pname = "purple-desserts";
-  version = "2.0.1";
+  version = "2.1.0";
   format = "other";
   src = ./.;
   nativeBuildInputs = [ pkgs.wrapGAppsHook3 pkgs.gobject-introspection ];
@@ -12,9 +12,10 @@ pkgs.python3Packages.buildPythonApplication {
   installPhase = ''
     install -Dm755 purple_desserts.py $out/bin/purple-desserts
     install -Dm644 -t $out/share/purple-desserts/sounds sounds/*.wav
+    install -Dm644 -t $out/share/purple-desserts/data data/content.json
   '';
   preFixup = ''
     makeWrapperArgs+=("''${gappsWrapperArgs[@]}" --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.pulseaudio pkgs.alsa-utils ]})
   '';
-  meta.description = "Purple Desserts Pairs, Purple Desserts Shop and Comfy Cakes: blind-accessible GTK3 games hub";
+  meta.description = "Purple Desserts: eight blind-accessible GTK3 games in one hub";
 }
