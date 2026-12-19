@@ -1,9 +1,10 @@
 // Purple Desserts for Android: Purple Desserts Pairs, Purple Desserts Shop, Comfy Cakes, Purple Dress Up Boutique,
 // Purple Trivia Party, Purple Word Scramble, Purple Hangman and Purple Anagrams.
-// 5 levels and Easy, Medium, Hard in each game; players sign in, progress and a scoreboard are saved.
+// 40 levels (data/content.json, made by tools/make_levels.py) and Easy, Medium, Hard in each game; players sign in, progress and a scoreboard are saved.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3). GNU AGPL v3 or later.
 "use strict";
-const DIFFS = ["Easy", "Medium", "Hard"], MULT = { Easy: 1, Medium: 2, Hard: 3 }, MAX_LEVEL = 5;
+const DIFFS = ["Easy", "Medium", "Hard"], MULT = { Easy: 1, Medium: 2, Hard: 3 }, MAX_LEVEL = 40;
+const LV = window.PD_CONTENT.levels, levelName = g => n => `Level ${n}: ${g.levels[n - 1].name}`;
 const main = $("main");
 let round = 0, user = null, cur = null; // cur = {game, level, diff}
 const timers = [];
@@ -74,13 +75,14 @@ const overMsg = () => say("This game is over. Tap New game.");
 
 // ---------- Purple Desserts Pairs ----------
 const Pairs = {
-  key: "pairs", title: "Purple Desserts Pairs", levels: [8, 12, 16, 20, 24],
+  key: "pairs", title: "Purple Desserts Pairs", levels: LV.pairs,
   diff: { Easy: [2500, 0], Medium: [1500, 3], Hard: [800, 2] },
-  levelName: n => `Level ${n}: ${Pairs.levels[n - 1]} cards`,
   describe(d) { const [peek, per] = this.diff[d]; return `${d}: ${per ? per + " moves for each pair" : "no move limit"}. Cards that do not match stay up for ${peek / 1000} seconds.`; },
   play(level, diff) {
-    const NAMES = ["Cupcake","Cookie","Donut","Brownie","Muffin","Pie","Lollipop","Ice cream","Pudding","Waffle","Macaron","Cherry tart"];
-    const n = this.levels[level - 1], pairs = n / 2, [peek, per] = this.diff[diff], limit = pairs * per;
+    const NAMES = ["Cupcake","Cookie","Donut","Brownie","Muffin","Pie","Lollipop","Ice cream","Pudding","Waffle","Macaron","Cherry tart",
+      "Cheesecake","Eclair","Fudge","Jelly roll","Pancake","Sundae","Strudel","Toffee","Truffle"];
+    const L = this.levels[level - 1], n = L.cards, pairs = n / 2, per = this.diff[diff][1], limit = pairs * per;
+    const peek = L.quick ? Math.round(this.diff[diff][0] * 0.6) : this.diff[diff][0];
     const picked = shuffle([...NAMES]).slice(0, pairs), cards = shuffle([...picked, ...picked]), shown = new Set(), matched = new Set();
     let first = null, lock = false, moves = 0;
     const grid = el("div", { className: "grid4" }), btns = cards.map((_, i) => button("?", () => click(i)));
@@ -119,18 +121,17 @@ const Pairs = {
       refresh();
     }
     refresh();
-    return `Find the matching pairs. There are ${n} cards in ${n / 4} rows of 4.${limit ? ` You have ${limit} moves.` : ""} Tap a card to flip it. With TalkBack, double tap.`;
+    return `Find the matching pairs. There are ${n} cards in ${n < 4 ? "one row of " + n : Math.floor(n / 4) + " rows of 4" + (n % 4 ? " and a last row of " + n % 4 : "")}.${limit ? ` You have ${limit} moves.` : ""}${L.quick ? " On this level the cards turn back faster." : ""} Tap a card to flip it. With TalkBack, double tap.`;
   }
 };
 
 // ---------- Purple Desserts Shop ----------
 const Shop = {
-  key: "shop", title: "Purple Desserts Shop", levels: [[3,4],[3,5],[4,6],[4,7],[5,8]],
+  key: "shop", title: "Purple Desserts Shop", levels: LV.shop,
   diff: { Easy: [12, false], Medium: [10, false], Hard: [8, true] },
-  levelName: n => `Level ${n}: ${Shop.levels[n-1][0]} slots, ${Shop.levels[n-1][1]} colors`,
   describe(d) { const [g, rep] = this.diff[d]; return `${d}: ${g} guesses. ${rep ? "Colors can repeat." : "Colors never repeat."}`; },
   play(level, diff) {
-    const [size, nc] = this.levels[level - 1], [maxG, rep] = this.diff[diff];
+    const L = this.levels[level - 1], size = L.slots, nc = L.colors, rep = this.diff[diff][1], maxG = this.diff[diff][0] + L.extra;
     const colors = ["Red","Blue","Green","Yellow","Purple","Orange","Pink","White"].slice(0, nc);
     const secret = rep ? Array.from({ length: size }, () => pick(colors)) : shuffle([...colors]).slice(0, size);
     let n = 0;
@@ -155,15 +156,14 @@ const Shop = {
 
 // ---------- Comfy Cakes ----------
 const Cakes = {
-  key: "cakes", title: "Comfy Cakes", levels: [[3,2],[4,3],[5,4],[5,5],[6,5]],
+  key: "cakes", title: "Comfy Cakes", levels: LV.cakes,
   diff: { Easy: [0, .6, true], Medium: [90, .7, true], Hard: [45, .8, false] },
-  levelName: n => `Level ${n}: ${Cakes.levels[n-1][0]} orders, ${Cakes.levels[n-1][1]} choices each`,
   describe(d) { const [s, need, h] = this.diff[d]; return `${d}: ${s ? s + " seconds for each order" : "No time limit"}. ${Math.round(need * 100)} percent of cakes must be perfect. ${h ? "You are told what was wrong." : "You are not told what was wrong."}`; },
   play(level, diff) {
     const ALL = { Flavor: ["Vanilla","Chocolate","Strawberry","Lemon","Red velvet","Carrot"], Shape: ["Round","Square","Heart","Star"],
       Icing: ["White","Pink","Brown","Yellow","Blue"], Topping: ["Cherry","Sprinkles","Candle","Nuts","Strawberries"], Layers: ["One layer","Two layers","Three layers"] };
-    const [orders, parts] = this.levels[level - 1], [secs, needF, hints] = this.diff[diff], need = Math.ceil(orders * needF - 1e-9);
-    const OPTS = {}; Object.keys(ALL).slice(0, parts).forEach(k => OPTS[k] = level <= 2 ? ALL[k].slice(0, 4) : ALL[k]);
+    const { orders, parts, small } = this.levels[level - 1], [secs, needF, hints] = this.diff[diff], need = Math.ceil(orders * needF - 1e-9);
+    const OPTS = {}; Object.keys(ALL).slice(0, parts).forEach(k => OPTS[k] = small ? ALL[k].slice(0, 4) : ALL[k]);
     let n = 0, score = 0, bonus = 0, left = 0, order = {}, text = "", tick = null;
     const label = el("p", { className: "info" }), timeP = el("p", { className: "info", hidden: !secs }); main.append(label, timeP);
     const sel = {}; for (const k in OPTS) sel[k] = choice(k, OPTS[k]);
@@ -259,14 +259,13 @@ function wordInput(label, onEnter) {
 
 // ---------- Purple Dress Up Boutique ----------
 const DressUp = {
-  key: "dressup", title: "Purple Dress Up Boutique", levels: [[3,2],[3,3],[4,4],[4,5],[5,6]], secs: { Easy: 0, Medium: 0, Hard: 60 },
-  levelName: n => `Level ${n}: ${DressUp.levels[n-1][0]} customers, ${DressUp.levels[n-1][1]} things to choose` + (n === 5 ? ", with favorite colors" : ""),
+  key: "dressup", title: "Purple Dress Up Boutique", levels: LV.dressup, secs: { Easy: 0, Medium: 0, Hard: 60 },
   describe(d) {
     const h = { Easy: "Every piece says where it fits best.", Medium: "No labels, but you are told which pieces did not fit.", Hard: "No labels, and you are only told how many pieces fit." }[d];
     return `${d}: ${h} ${timeRule(this.secs[d])} ${passText(d)}`;
   },
   play(level, diff) {
-    const D = C.dressup, [total, np] = this.levels[level - 1], parts = D.parts.slice(0, Math.min(np, D.parts.length)), useColor = np > D.parts.length;
+    const D = C.dressup, { customers: total, parts: np } = this.levels[level - 1], parts = D.parts.slice(0, Math.min(np, D.parts.length)), useColor = np > D.parts.length;
     const place = t => D.themes[t].slice(2), names = shuffle([...D.names]).slice(0, total);
     let who = "", theme = "", color = "", loading = false;
     const g = roundGame({ level, diff, total, secs: this.secs[diff], unit: "happy customers", reveal: () => `${who} left the boutique. `,
@@ -307,12 +306,11 @@ const DressUp = {
 
 // ---------- Purple Trivia Party ----------
 const Trivia = {
-  key: "trivia", title: "Purple Trivia Party", levels: [[5,"easy"],[7,"easy"],[7,"medium"],[9,"medium"],[10,"hard"]],
+  key: "trivia", title: "Purple Trivia Party", levels: LV.trivia,
   secs: { Easy: 0, Medium: 30, Hard: 15 }, choices: { Easy: 3, Medium: 4, Hard: 4 },
-  levelName: n => `Level ${n}: ${Trivia.levels[n-1][0]} ${Trivia.levels[n-1][1]} questions`,
   describe(d) { return `${d}: ${this.choices[d]} answers to choose from. ${timeRule(this.secs[d])} ${passText(d)}`; },
   play(level, diff) {
-    const [total, tier] = this.levels[level - 1], k = this.choices[diff], pool = shuffle([...C.trivia[tier]]).slice(0, total);
+    const { questions: total, tier } = this.levels[level - 1], k = this.choices[diff], pool = shuffle([...C.trivia[tier]]).slice(0, total);
     let ans = "", opts = [];
     const g = roundGame({ level, diff, total, secs: this.secs[diff], unit: "questions right", reveal: () => `The answer was ${ans}. `,
       newRound(g) {
@@ -367,11 +365,10 @@ function wordPuzzle(level, diff, total, pickRound, rules, onRound) {
   return g.intro(rules);
 }
 const Scramble = {
-  key: "scramble", title: "Purple Word Scramble", levels: [[4,[4]],[5,[5]],[5,[6]],[6,[7]],[6,[8,9]]],
-  levelName: n => `Level ${n}: ${Scramble.levels[n-1][0]} words of ${Scramble.levels[n-1][1].join(" and ")} letters`,
+  key: "scramble", title: "Purple Word Scramble", levels: LV.scramble,
   describe: describeWords,
   play(level, diff) {
-    const [total, lens] = this.levels[level - 1], pool = shuffle(lens.flatMap(n => C.words[n])).slice(0, total);
+    const { words: total, lengths: lens } = this.levels[level - 1], pool = shuffle(lens.flatMap(n => C.words[n])).slice(0, total);
     return wordPuzzle(level, diff, total, n => {
       const [answer, clue] = pool[n - 1], accept = new Set([answer, ...[...ALL_WORDS].filter(w => sameLetters(w, answer))]);
       let shown = answer; while (accept.has(shown)) shown = shuffle(answer.split("")).join("");
@@ -380,11 +377,10 @@ const Scramble = {
   }
 };
 const Anagrams = {
-  key: "anagrams", title: "Purple Anagrams", levels: [[4,3],[5,4],[5,5],[5,6],[5,7]],
-  levelName: n => `Level ${n}: ${Anagrams.levels[n-1][0]} words of ${Anagrams.levels[n-1][1]} letters` + (n === MAX_LEVEL ? " or more" : ""),
+  key: "anagrams", title: "Purple Anagrams", levels: LV.anagrams,
   describe: describeWords,
   play(level, diff) {
-    const total = this.levels[level - 1][0], pool = shuffle([...C.anagrams[level - 1]]).slice(0, total);
+    const { words: total, groups } = this.levels[level - 1], pool = shuffle(groups.flatMap(i => C.anagrams[i])).slice(0, total);
     return wordPuzzle(level, diff, total, n => {
       const [given, clue, answers] = pool[n - 1];
       return { answer: answers[0], accept: new Set(answers), clue, shown: given, what: `Word ${n} of ${total}: make a new word from ${given}. The letters are` };
@@ -394,12 +390,11 @@ const Anagrams = {
 
 // ---------- Purple Hangman ----------
 const Hangman = {
-  key: "hangman", title: "Purple Hangman", levels: [[3,[4]],[3,[5]],[4,[6]],[4,[7]],[5,[8,9]]],
+  key: "hangman", title: "Purple Hangman", levels: LV.hangman,
   misses: { Easy: 8, Medium: 6, Hard: 5 }, clue: { Easy: true, Medium: true, Hard: false },
-  levelName: n => `Level ${n}: ${Hangman.levels[n-1][0]} words of ${Hangman.levels[n-1][1].join(" and ")} letters`,
   describe(d) { return `${d}: ${this.misses[d]} wrong guesses allowed for each word. ${this.clue[d] ? "You get a clue." : "No clue."} ${passText(d)}`; },
   play(level, diff) {
-    const [total, lens] = this.levels[level - 1], pool = shuffle(lens.flatMap(n => C.words[n])).slice(0, total), max = this.misses[diff], useClue = this.clue[diff];
+    const { words: total, lengths: lens } = this.levels[level - 1], pool = shuffle(lens.flatMap(n => C.words[n])).slice(0, total), max = this.misses[diff], useClue = this.clue[diff];
     let word = "", clue = "", found = new Set(), tried = new Set(), misses = 0;
     const spoken = () => [...word].map(ch => found.has(ch) ? ch : "blank").join(", ");
     const state = () => `The word: ${spoken()}. ${max - misses} wrong guesses left. Letters tried: ${[...tried].sort().join(", ") || "none yet"}.`;
@@ -437,6 +432,7 @@ const Hangman = {
   }
 };
 const GAMES = [Pairs, Shop, Cakes, DressUp, Trivia, Scramble, Hangman, Anagrams];
+GAMES.forEach(g => { g.levelName = levelName(g); });
 
 // ---------- pages ----------
 function signIn() {
