@@ -2,7 +2,7 @@
 """Purple Desserts - eight accessible games in one hub: Purple Desserts Pairs, Purple Desserts Shop, Comfy Cakes,
 Purple Dress Up Boutique, Purple Trivia Party, Purple Word Scramble, Purple Hangman and Purple Anagrams.
 GTK3, fully keyboard playable, labelled for Orca, with realistic sound effects.
-Each game has 5 levels and Easy, Medium and Hard. Players sign in, their progress is saved,
+Each game has 40 levels and Easy, Medium and Hard. Players sign in, their progress is saved,
 and a scoreboard keeps the best scores.
 Copyright (C) 2026 Carol and Josh (jhdrummer3). GNU AGPL v3 or later."""
 import os, sys, json, math, random, shutil, subprocess, hashlib, secrets, time, tempfile
@@ -12,10 +12,24 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gtk, Gdk, GLib
 
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 DIFFICULTIES = ("Easy", "Medium", "Hard")
 MULTIPLIER = {"Easy": 1, "Medium": 2, "Hard": 3}
-MAX_LEVEL = 5
+MAX_LEVEL = 40
+
+
+# ---------- levels, questions and words (data/content.json) ----------
+def load_content():
+    here = os.path.dirname(os.path.realpath(__file__))
+    for d in (os.path.join(here, "data"), os.path.join(here, "..", "share", "purple-desserts", "data")):
+        path = os.path.join(d, "content.json")
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+    raise SystemExit("Purple Desserts: data/content.json is missing.")
+
+
+CONTENT = load_content()
 
 
 # ---------- sound (recorded-style effects made by tools/make_sounds.py) ----------
@@ -209,7 +223,15 @@ def nice_date(iso):
 class Game(Gtk.Box):
     """Shared parts of the games: messages, timers and the end of a game."""
     key = title = ""
-    LEVELS = []
+    LEVELS = []  # 40 levels from data/content.json, made by tools/make_levels.py
+
+    @classmethod
+    def level_name(cls, n):
+        return f"Level {n}: {cls.LEVELS[n - 1]['name']}"
+
+    def lv(self):
+        """The settings of the level being played."""
+        return self.LEVELS[self.level - 1]
 
     def __init__(self, say, finish):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -247,13 +269,10 @@ class Game(Gtk.Box):
 class Pairs(Game):
     key, title = "pairs", "Purple Desserts Pairs"
     NAMES = ["Cupcake", "Cookie", "Donut", "Brownie", "Muffin", "Pie",
-             "Lollipop", "Ice cream", "Pudding", "Waffle", "Macaron", "Cherry tart"]
-    LEVELS = [8, 12, 16, 20, 24]  # cards
+             "Lollipop", "Ice cream", "Pudding", "Waffle", "Macaron", "Cherry tart",
+             "Cheesecake", "Eclair", "Fudge", "Jelly roll", "Pancake", "Sundae", "Strudel", "Toffee", "Truffle"]
+    LEVELS = CONTENT["levels"]["pairs"]
     DIFF = {"Easy": (2500, None), "Medium": (1500, 3), "Hard": (800, 2)}  # peek ms, moves per pair
-
-    @classmethod
-    def level_name(cls, n):
-        return f"Level {n}: {cls.LEVELS[n - 1]} cards"
 
     @classmethod
     def describe(cls, diff):
@@ -262,9 +281,12 @@ class Pairs(Game):
         return f"{diff}: {limit}. Cards that do not match stay up for {peek / 1000:g} seconds."
 
     def intro(self):
-        n = self.LEVELS[self.level - 1]
+        n = self.lv()["cards"]
+        rows, last = divmod(n, 4)
+        layout = f"{rows} rows of 4" + (f" and a last row of {last}" if last else "") if rows else f"one row of {n}"
         lim = f" You have {self.limit} moves." if self.limit else ""
-        return (f"Find the matching pairs. There are {n} cards in {n // 4} rows of 4.{lim} "
+        quick = " On this level the cards turn back faster." if self.lv()["quick"] else ""
+        return (f"Find the matching pairs. There are {n} cards in {layout}.{lim}{quick} "
                 "Press Enter on a card to flip it. Tab or arrow keys move between cards.")
 
     def __init__(self, say, finish):
@@ -274,9 +296,11 @@ class Pairs(Game):
         self.buttons = []
 
     def new_game(self):
-        n = self.LEVELS[self.level - 1]
+        n = self.lv()["cards"]
         self.pairs = n // 2
         self.peek, per = self.DIFF[self.diff]
+        if self.lv()["quick"]:
+            self.peek = int(self.peek * 0.6)
         self.limit = self.pairs * per if per else 0
         self.cards = random.sample(self.NAMES, self.pairs) * 2
         random.shuffle(self.cards)
@@ -358,13 +382,8 @@ class Pairs(Game):
 class Shop(Game):
     key, title = "shop", "Purple Desserts Shop"
     COLORS = ["Red", "Blue", "Green", "Yellow", "Purple", "Orange", "Pink", "White"]
-    LEVELS = [(3, 4), (3, 5), (4, 6), (4, 7), (5, 8)]  # slots, colors
+    LEVELS = CONTENT["levels"]["shop"]
     DIFF = {"Easy": (12, False), "Medium": (10, False), "Hard": (8, True)}  # guesses, colors may repeat
-
-    @classmethod
-    def level_name(cls, n):
-        s, c = cls.LEVELS[n - 1]
-        return f"Level {n}: {s} slots, {c} colors"
 
     @classmethod
     def describe(cls, diff):
@@ -394,8 +413,9 @@ class Shop(Game):
         return self.slots[0]
 
     def new_game(self):
-        self.size, ncolors = self.LEVELS[self.level - 1]
+        self.size, ncolors = self.lv()["slots"], self.lv()["colors"]
         self.max_guesses, self.repeats = self.DIFF[self.diff]
+        self.max_guesses += self.lv()["extra"]
         self.colors = self.COLORS[:ncolors]
         if self.repeats:
             self.secret = [random.choice(self.colors) for _ in range(self.size)]
@@ -441,13 +461,8 @@ class Cakes(Game):
             "topping": ["Cherry", "Sprinkles", "Candle", "Nuts", "Strawberries"],
             "layers": ["One layer", "Two layers", "Three layers"]}
     LABELS = {"flavor": "_Flavor", "shape": "_Shape", "icing": "_Icing", "topping": "_Topping", "layers": "La_yers"}
-    LEVELS = [(3, 2), (4, 3), (5, 4), (5, 5), (6, 5)]  # orders, parts of the cake to choose
+    LEVELS = CONTENT["levels"]["cakes"]
     DIFF = {"Easy": (0, 0.6, True), "Medium": (90, 0.7, True), "Hard": (45, 0.8, False)}  # seconds, to pass, hints
-
-    @classmethod
-    def level_name(cls, n):
-        o, p = cls.LEVELS[n - 1]
-        return f"Level {n}: {o} orders, {p} choices each"
 
     @classmethod
     def describe(cls, diff):
@@ -490,11 +505,11 @@ class Cakes(Game):
             self.tick_id = 0
 
     def new_game(self):
-        self.orders, parts = self.LEVELS[self.level - 1]
+        self.orders, parts = self.lv()["orders"], self.lv()["parts"]
         self.seconds, need, self.hints = self.DIFF[self.diff]
         self.need = math.ceil(self.orders * need - 1e-9)
         self.parts = list(self.OPTS)[:parts]
-        small = self.level <= 2  # fewer choices on the first levels
+        small = self.lv()["small"]  # fewer choices on the easier levels
         self.opts = {k: (v[:4] if small else v) for k, v in self.OPTS.items() if k in self.parts}
         clear(self.field_box)
         self.combos = {}
@@ -582,18 +597,6 @@ class Cakes(Game):
             self.next_order(prefix=msg)
 
 
-# ---------- content for the new games (data/content.json) ----------
-def load_content():
-    here = os.path.dirname(os.path.realpath(__file__))
-    for d in (os.path.join(here, "data"), os.path.join(here, "..", "share", "purple-desserts", "data")):
-        path = os.path.join(d, "content.json")
-        if os.path.exists(path):
-            with open(path, encoding="utf-8") as f:
-                return json.load(f)
-    raise SystemExit("Purple Desserts: data/content.json is missing.")
-
-
-CONTENT = load_content()
 # every word the games know, so Word Scramble also accepts another real word made from the same letters
 ALL_WORDS = {w for ws in CONTENT["words"].values() for w, _clue in ws} | \
     {w for level in CONTENT["anagrams"] for given, _clue, answers in level for w in [given] + answers}
@@ -609,6 +612,7 @@ class RoundGame(Game):
     PASS = {"Easy": 0.6, "Medium": 0.65, "Hard": 0.8}
     SECONDS = {"Easy": 0, "Medium": 0, "Hard": 0}
     UNIT = "rounds"
+    COUNT = ""  # which level setting says how many rounds
 
     def __init__(self, say, finish):
         super().__init__(say, finish)
@@ -630,7 +634,7 @@ class RoundGame(Game):
             self.clock_id = 0
 
     def rounds(self):
-        return self.LEVELS[self.level - 1][0]
+        return self.lv()[self.COUNT]
 
     def pass_text(self, diff):
         return f"{round(self.PASS[diff] * 100)} percent right to pass."
@@ -710,15 +714,10 @@ class RoundGame(Game):
 # ---------- Purple Trivia Party ----------
 class Trivia(RoundGame):
     key, title = "trivia", "Purple Trivia Party"
-    LEVELS = [(5, "easy"), (7, "easy"), (7, "medium"), (9, "medium"), (10, "hard")]
+    LEVELS, COUNT = CONTENT["levels"]["trivia"], "questions"
     SECONDS = {"Easy": 0, "Medium": 30, "Hard": 15}
     CHOICES = {"Easy": 3, "Medium": 4, "Hard": 4}
     UNIT = "questions right"
-
-    @classmethod
-    def level_name(cls, n):
-        q, tier = cls.LEVELS[n - 1]
-        return f"Level {n}: {q} {tier} questions"
 
     @classmethod
     def describe(cls, diff):
@@ -744,7 +743,7 @@ class Trivia(RoundGame):
         return self.answer_btns[0]
 
     def setup(self):
-        tier = self.LEVELS[self.level - 1][1]
+        tier = self.lv()["tier"]
         self.pool = random.sample(CONTENT["trivia"][tier], self.total)
         k = self.CHOICES[self.diff]
         for i, b in enumerate(self.answer_btns):
@@ -872,19 +871,14 @@ class WordPuzzle(RoundGame):
 
 class Scramble(WordPuzzle):
     key, title = "scramble", "Purple Word Scramble"
-    LEVELS = [(4, (4,)), (5, (5,)), (5, (6,)), (6, (7,)), (6, (8, 9))]
-
-    @classmethod
-    def level_name(cls, n):
-        w, lens = cls.LEVELS[n - 1]
-        return f"Level {n}: {w} words of {' and '.join(map(str, lens))} letters"
+    LEVELS, COUNT = CONTENT["levels"]["scramble"], "words"
 
     def rules(self):
         return ("Put the mixed-up letters in the right order to make a word. Type it and press Enter. "
                 "Alt+H for a hint, Alt+L to hear the letters, Alt+K to skip.")
 
     def setup(self):
-        words = [w for n in self.LEVELS[self.level - 1][1] for w in CONTENT["words"][str(n)]]
+        words = [w for n in self.lv()["lengths"] for w in CONTENT["words"][str(n)]]
         self.pool = random.sample(words, self.total)
 
     def round_intro(self):
@@ -900,19 +894,15 @@ class Scramble(WordPuzzle):
 
 class Anagrams(WordPuzzle):
     key, title = "anagrams", "Purple Anagrams"
-    LEVELS = [(4, 3), (5, 4), (5, 5), (5, 6), (5, 7)]
-
-    @classmethod
-    def level_name(cls, n):
-        w, size = cls.LEVELS[n - 1]
-        return f"Level {n}: {w} words of {size} letters" + (" or more" if n == MAX_LEVEL else "")
+    LEVELS, COUNT = CONTENT["levels"]["anagrams"], "words"
 
     def rules(self):
         return ("Use all the letters of a word to make a different word. Type it and press Enter. "
                 "Alt+H for a hint, Alt+L to hear the letters, Alt+K to skip.")
 
     def setup(self):
-        self.pool = random.sample(CONTENT["anagrams"][self.level - 1], self.total)
+        words = [w for g in self.lv()["groups"] for w in CONTENT["anagrams"][g]]
+        self.pool = random.sample(words, self.total)
 
     def round_intro(self):
         given, self.clue, answers = self.pool[self.n - 1]
@@ -924,15 +914,10 @@ class Anagrams(WordPuzzle):
 # ---------- Purple Hangman ----------
 class Hangman(RoundGame):
     key, title = "hangman", "Purple Hangman"
-    LEVELS = [(3, (4,)), (3, (5,)), (4, (6,)), (4, (7,)), (5, (8, 9))]
+    LEVELS, COUNT = CONTENT["levels"]["hangman"], "words"
     MISSES = {"Easy": 8, "Medium": 6, "Hard": 5}
     CLUE = {"Easy": True, "Medium": True, "Hard": False}
     UNIT = "words"
-
-    @classmethod
-    def level_name(cls, n):
-        w, lens = cls.LEVELS[n - 1]
-        return f"Level {n}: {w} words of {' and '.join(map(str, lens))} letters"
 
     @classmethod
     def describe(cls, diff):
@@ -962,7 +947,7 @@ class Hangman(RoundGame):
         return self.entry
 
     def setup(self):
-        words = [w for n in self.LEVELS[self.level - 1][1] for w in CONTENT["words"][str(n)]]
+        words = [w for n in self.lv()["lengths"] for w in CONTENT["words"][str(n)]]
         self.pool = random.sample(words, self.total)
 
     def spoken_pattern(self):
@@ -1044,14 +1029,9 @@ class Hangman(RoundGame):
 # ---------- Purple Dress Up Boutique ----------
 class DressUp(RoundGame):
     key, title = "dressup", "Purple Dress Up Boutique"
-    LEVELS = [(3, 2), (3, 3), (4, 4), (4, 5), (5, 6)]  # customers, things to choose
+    LEVELS, COUNT = CONTENT["levels"]["dressup"], "customers"
     SECONDS = {"Easy": 0, "Medium": 0, "Hard": 60}
     UNIT = "happy customers"
-
-    @classmethod
-    def level_name(cls, n):
-        c, p = cls.LEVELS[n - 1]
-        return f"Level {n}: {c} customers, {p} things to choose" + (", with favorite colors" if p > 5 else "")
 
     @classmethod
     def describe(cls, diff):
@@ -1085,7 +1065,7 @@ class DressUp(RoundGame):
 
     def setup(self):
         d = CONTENT["dressup"]
-        nparts = self.LEVELS[self.level - 1][1]
+        nparts = self.lv()["parts"]
         self.parts = d["parts"][:min(nparts, len(d["parts"]))]
         self.use_color = nparts > len(d["parts"])
         clear(self.field_box)

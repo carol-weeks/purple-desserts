@@ -3,9 +3,22 @@ Accessible games hub for blind and sighted players (GTK3 on Linux, plus an Andro
 
 Build and run: `nix-build && ./result/bin/purple-desserts`
 
+## What's new in 2.2.0
+
+- Every game now has 40 levels on Easy, Medium and Hard. Each level is a little harder than the one before, and no two levels are the same. Win a level to unlock the next one. Players keep the levels they already unlocked.
+  - Pairs: 4 to 42 cards; on every second level the cards turn back faster.
+  - Shop: 3 to 6 slots and 4 to 8 colors; easier levels give up to 2 extra guesses.
+  - Comfy Cakes: 3 to 7 orders and 2 to 5 things to choose, first with fewer choices, then all of them.
+  - Dress Up Boutique: 2 to 9 customers and 2 to 5 pieces, then favorite colors too.
+  - Trivia Party: 4 to 16 questions, easy, then medium, then hard.
+  - Word Scramble and Hangman: words of 4 letters, growing to 8 and 9 letters, more words as you go.
+  - Anagrams: words of 3 letters, growing to 7 and 8 letters, and last all sizes mixed.
+- Pairs has 9 more desserts.
+- The levels are listed in `data/content.json`, made by `tools/make_levels.py`. The computer and phone versions use the same list.
+
 ## What's new in 2.1.0
 
-- Five new games, each with 5 levels and Easy, Medium and Hard, saved progress and the scoreboard:
+- Five new games, each with Easy, Medium and Hard, saved progress and the scoreboard:
   - Purple Dress Up Boutique: customers say where they are going; choose each piece of the outfit, look in the mirror, then show the outfit. Later levels add more pieces and a favorite color.
   - Purple Trivia Party: multiple choice questions. Press Alt and the answer's number.
   - Purple Word Scramble: put the mixed up letters back into a word. Hints give a clue, then the first letters.
@@ -17,7 +30,7 @@ Build and run: `nix-build && ./result/bin/purple-desserts`
 ## What's new in 2.0
 
 - Sign in: type your name and an optional password, or create a new player. Each player's progress is saved on this computer (`~/.local/share/purple-desserts/players.json`). Passwords are stored only as a salted hash.
-- 5 levels in every game. Win a level to unlock the next one.
+- Levels in every game (40 since 2.2.0). Win a level to unlock the next one.
 - Easy, Medium or Hard for every game:
   - Pairs: Easy has no move limit; Medium gives 3 moves for each pair; Hard gives 2, and cards turn back faster. Levels have 8 to 24 cards.
   - Shop: Easy gives 12 guesses, Medium 10, Hard 8 and colors can repeat. Levels have 3 to 5 slots and 4 to 8 colors.
