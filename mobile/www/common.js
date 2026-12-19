@@ -1,4 +1,4 @@
-// Shared helpers: speech, sounds, settings. Copyright (C) 2026 carol. GNU AGPL v3 or later.
+// Shared helpers: speech, sounds, settings. Copyright (C) 2026 Carol and Josh (jhdrummer3). GNU AGPL v3 or later.
 "use strict";
 const $ = id => document.getElementById(id);
 const native = window.AppNative || null;

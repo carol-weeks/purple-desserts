@@ -3,12 +3,13 @@
 
 Every sound is built here from scratch with simple physical models (struck bells,
 filtered noise, a brass tone), so there are no recordings with
-someone else's copyright. Run: python3 tools/make_sounds.py
-Copyright (C) 2026 carol. GNU AGPL v3 or later.
+someone else's copyright. Run: python3 tools/make_sounds.py [names...]
+Every file is written as 24-bit PCM, 48,000 Hz, stereo.
+Copyright (C) 2026 Carol and Josh (jhdrummer3). GNU AGPL v3 or later.
 """
 import math, os, random, struct, sys, wave
 
-RATE = 32000
+RATE = 48000
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sounds")
 rng = random.Random(7)  # fixed seed: the same sounds every time
 
@@ -131,17 +132,35 @@ def reverb(xs, wet=0.25, size=1.0):
     return [a * (1 - wet) + b * wet for a, b in zip(src, out)]
 
 
+def pan_mix(out, src, at=0.0, gain=1.0, pan=0.0):
+    """Mix a mono sound into a stereo pair [left, right]; pan -1 is left, 1 is right."""
+    a = (pan + 1) * math.pi / 4
+    mix(out[0], src, at, gain * math.cos(a) * math.sqrt(2))
+    mix(out[1], src, at, gain * math.sin(a) * math.sqrt(2))
+    return out
+
+
 def save(name, xs, level=0.85):
-    peak = max(1e-9, max(abs(v) for v in xs))
-    # fade the very end so nothing clicks
-    tail = min(len(xs), int(0.01 * RATE))
+    """Write 24-bit, 48,000 Hz, stereo. xs is a mono list (centered) or a [left, right] pair."""
+    if xs and isinstance(xs[0], list):
+        left, right = xs
+    else:
+        left, right = xs, list(xs)
+    n = max(len(left), len(right))
+    left, right = left + [0.0] * (n - len(left)), right + [0.0] * (n - len(right))
+    peak = max(1e-9, max(abs(v) for v in left + right))
+    tail = min(n, int(0.01 * RATE))  # fade the very end so nothing clicks
     for k in range(tail):
-        xs[-1 - k] *= k / tail
-    data = b"".join(struct.pack("<h", int(32767 * level * v / peak)) for v in xs)
+        left[-1 - k] *= k / tail
+        right[-1 - k] *= k / tail
+    top = 8388607 * level / peak
+    data = bytearray()
+    for l, r in zip(left, right):
+        data += struct.pack("<i", int(l * top))[:3] + struct.pack("<i", int(r * top))[:3]
     with wave.open(os.path.join(OUT, name + ".wav"), "wb") as w:
-        w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE)
-        w.writeframes(data)
-    print(f"{name}: {len(xs) / RATE:.2f} s", file=sys.stderr)
+        w.setnchannels(2); w.setsampwidth(3); w.setframerate(RATE)
+        w.writeframes(bytes(data))
+    print(f"{name}: {n / RATE:.2f} s", file=sys.stderr)
 
 
 # ---------------------------------------------------------------- the sounds
@@ -311,9 +330,103 @@ def timeout():
     return mix(sigh, door(), 0.5, 0.8)
 
 
+# ---- sounds for the dress up, trivia and word games (added in 2.1) ----
+def rustle():
+    """Fabric swishing: trying on a piece of clothing. Moves from left to right."""
+    out = [[], []]
+    for k in range(3):
+        s = noise(0.16)
+        s = [v * math.sin(math.pi * i / len(s)) ** 2 for i, v in enumerate(s)]
+        s = filt(filt(s, "band", 3000 + 900 * k, 0.8), "high", 1200)
+        pan_mix(out, s, k * 0.09, 1.0 - k * 0.15, -0.6 + 0.6 * k)
+    return [reverb(out[0], 0.12, 0.5), reverb(out[1], 0.12, 0.55)]
+
+
+def camera():
+    """A camera shutter and a little flash whine: showing off the outfit."""
+    out = [[], []]
+    for at in (0.0, 0.07):
+        c = filt(env_exp(noise(0.03), 0.004, 0.0002), "band", 3500, 2)
+        pan_mix(out, c, at, 1.0, 0)
+        pan_mix(out, filt(env_exp(noise(0.05), 0.012), "low", 700), at, 0.7, 0)
+    n = int(0.6 * RATE)
+    whine, ph = [], 0.0
+    for i in range(n):
+        ph += (3000 + 4000 * i / n) / RATE
+        whine.append(math.sin(2 * math.pi * ph) * 0.12 * math.sin(math.pi * i / n))
+    pan_mix(out, whine, 0.15, 1.0, 0.3)
+    return [reverb(out[0], 0.15, 0.6), reverb(out[1], 0.15, 0.65)]
+
+
+def sparkle():
+    """Magic sparkles that twinkle across from side to side: a great outfit."""
+    out = [[], []]
+    notes = (2093, 2637, 3136, 2349, 3520, 4186, 2794, 3951)
+    for k, f in enumerate(notes):
+        pan_mix(out, bell(f, 0.6, ((1, 1, .4), (2.76, .3, .25))), k * 0.06, 0.7, math.sin(k * 1.7) * 0.9)
+    sh = filt(noise(1.0), "high", 7000)
+    sh = [v * math.sin(math.pi * i / len(sh)) * 0.25 for i, v in enumerate(sh)]
+    pan_mix(out, sh, 0.05, 1.0, -0.3)
+    pan_mix(out, filt(noise(1.0), "high", 7500), 0.05, 0.0, 0.3)
+    return [reverb(out[0], 0.3), reverb(out[1], 0.3, 1.1)]
+
+
+def ding():
+    """A bright game show 'ding ding': a right answer."""
+    out = [[], []]
+    part = ((1, 1, .6), (2.0, .5, .4), (3.0, .3, .3), (4.2, .15, .2))
+    pan_mix(out, bell(1318, 0.8, part), 0.0, 0.9, -0.25)
+    pan_mix(out, bell(1760, 1.0, part), 0.14, 1.0, 0.25)
+    return [reverb(out[0], 0.2), reverb(out[1], 0.2, 1.05)]
+
+
+def buzz():
+    """A soft game show buzzer: not the right answer."""
+    n = int(0.55 * RATE)
+    out, ph = [], 0.0
+    for i in range(n):
+        ph = (ph + 130 / RATE) % 1.0
+        sq = 1.0 if ph < 0.5 else -1.0
+        e = min(1.0, i / (0.01 * RATE)) * min(1.0, (n - i) / (0.06 * RATE))
+        out.append(sq * e)
+    out = filt(filt(out, "low", 900), "low", 1600)
+    return reverb(out, 0.12, 0.6)
+
+
+def tile():
+    """A wooden letter tile set down on the board: a right letter."""
+    out = [[], []]
+    knock = filt(env_exp(noise(0.05), 0.006, 0.0003), "band", 1800, 2.5)
+    body = env_exp(bell(620, 0.12, ((1, 1, .3), (2.4, .3, .15))), 0.03)
+    pan_mix(out, mix(knock, body, 0, 0.5), 0, 1.0, 0.1)
+    return [reverb(out[0], 0.1, 0.4), reverb(out[1], 0.1, 0.45)]
+
+
+def tiles():
+    """A handful of wooden letter tiles shaken and spilled: new letters."""
+    out = [[], []]
+    t = 0.0
+    for k in range(14):
+        knock = filt(env_exp(noise(0.04), 0.004, 0.0002), "band", rng.uniform(1400, 2600), 2.5)
+        body = env_exp(bell(rng.uniform(500, 800), 0.08, ((1, 1, .3),)), 0.02)
+        pan_mix(out, mix(knock, body, 0, 0.4), t, rng.uniform(0.4, 1.0), rng.uniform(-0.8, 0.8))
+        t += rng.uniform(0.02, 0.06)
+    return [reverb(out[0], 0.15, 0.5), reverb(out[1], 0.15, 0.55)]
+
+
+def hint():
+    """A soft harp-like rising chime: a hint."""
+    out = [[], []]
+    for k, f in enumerate((784, 988, 1175)):
+        pan_mix(out, bell(f, 0.9, ((1, 1, .5), (2.0, .25, .3), (3.0, .1, .2))), k * 0.09, 0.7, -0.5 + 0.5 * k)
+    return [reverb(out[0], 0.25), reverb(out[1], 0.25, 1.1)]
+
+
 SOUNDS = dict(click=click, flip=flip, match=match, wrong=wrong, coin=coin, register=register,
               bake=bake, perfect=perfect, tick=tick, win=win, lose=lose, levelup=levelup,
-              doorbell=doorbell, door=door, timeout=timeout)
+              doorbell=doorbell, door=door, timeout=timeout,
+              rustle=rustle, camera=camera, sparkle=sparkle, ding=ding, buzz=buzz,
+              tile=tile, tiles=tiles, hint=hint)
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)

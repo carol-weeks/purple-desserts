@@ -1,6 +1,7 @@
-// Purple Desserts for Android: Purple Desserts Pairs, Purple Desserts Shop, Comfy Cakes.
+// Purple Desserts for Android: Purple Desserts Pairs, Purple Desserts Shop, Comfy Cakes, Purple Dress Up Boutique,
+// Purple Trivia Party, Purple Word Scramble, Purple Hangman and Purple Anagrams.
 // 5 levels and Easy, Medium, Hard in each game; players sign in, progress and a scoreboard are saved.
-// Copyright (C) 2026 carol. GNU AGPL v3 or later.
+// Copyright (C) 2026 Carol and Josh (jhdrummer3). GNU AGPL v3 or later.
 "use strict";
 const DIFFS = ["Easy", "Medium", "Hard"], MULT = { Easy: 1, Medium: 2, Hard: 3 }, MAX_LEVEL = 5;
 const main = $("main");
@@ -205,7 +206,237 @@ const Cakes = {
     return `Customers order cakes. Pick what matches the order, then tap Bake the cake. ${orders} orders. Make ${need} perfect cakes to pass.${secs ? ` You have ${secs} seconds for each order.` : ""} ${text}`;
   }
 };
-const GAMES = [Pairs, Shop, Cakes];
+
+// ---------- shared parts of the five round games (content from content.js) ----------
+const C = window.PD_CONTENT, PASS = { Easy: .6, Medium: .65, Hard: .8 };
+const spell = w => w.split("").join(", ");
+const passText = d => `${Math.round(PASS[d] * 100)} percent right to pass.`;
+const timeRule = s => s ? `${s} seconds for each one.` : "No time limit.";
+const ALL_WORDS = new Set([...Object.values(C.words).flat().map(w => w[0]), ...C.anagrams.flat().flatMap(p => [p[0], ...p[2]])]);
+const sameLetters = (a, b) => [...a].sort().join("") === [...b].sort().join("");
+const lettersOnly = s => s.toUpperCase().replace(/[^A-Z]/g, "");
+// Runs a set of rounds (questions, words, customers). newRound(g) sets g.text; reveal() tells the answer.
+function roundGame({ level, diff, total, secs, unit, newRound, reveal }) {
+  const need = Math.ceil(total * PASS[diff] - 1e-9);
+  const prompt = el("p", { className: "info" }), timeP = el("p", { className: "info", hidden: !secs });
+  main.append(prompt, timeP);
+  const g = { n: 0, right: 0, bonus: 0, left: 0, need, total, text: "", tick: null };
+  g.timeText = () => secs && !cur.over ? ` ${g.left} seconds left.` : "";
+  g.show = () => { prompt.textContent = g.text; };
+  g.intro = rules => `${rules} Get ${need} of ${total} right to pass.${secs ? ` You have ${secs} seconds for each one.` : ""} ${g.text}`;
+  g.next = prefix => {
+    g.n++; newRound(g); g.show();
+    if (secs) {
+      g.left = secs; timeP.textContent = `Time left: ${g.left} seconds`;
+      clearInterval(g.tick); const mine = round;
+      g.tick = setInterval(() => {
+        if (mine !== round || cur.over) return clearInterval(g.tick);
+        g.left--; timeP.textContent = `Time left: ${g.left} seconds`;
+        if ((g.left === 30 || g.left === 10) && secs > g.left) say(`${g.left} seconds left.`);
+        if (g.left > 0 && g.left <= 5) play("tick");
+        if (g.left <= 0) { clearInterval(g.tick); play("buzz"); g.done(false, "Time is up. " + reveal()); }
+      }, 1000);
+      timers.push(g.tick);
+    }
+    if (prefix !== undefined) say(prefix + g.text);
+  };
+  g.done = (ok, msg, pts) => {
+    clearInterval(g.tick);
+    if (ok) { g.right++; g.bonus += (pts || 0) + (secs ? g.left * 2 : 0); }
+    if (g.n >= total) {
+      const won = g.right >= need; later(1500, () => play(won ? "win" : "lose"));
+      finish(won, won ? (g.bonus + level * 50) * MULT[diff] : 0,
+        msg + `All done. You got ${g.right} of ${total} ${unit}.` + (won ? "" : ` You needed ${need} to pass.`));
+    } else g.next(msg);
+  };
+  return g;
+}
+function wordInput(label, onEnter) {
+  const i = el("input", { type: "text", maxLength: 12, autocomplete: "off", autocapitalize: "characters", spellcheck: false });
+  i.addEventListener("keydown", e => { if (e.key === "Enter") onEnter(); });
+  main.append(field(label, i)); return i;
+}
+
+// ---------- Purple Dress Up Boutique ----------
+const DressUp = {
+  key: "dressup", title: "Purple Dress Up Boutique", levels: [[3,2],[3,3],[4,4],[4,5],[5,6]], secs: { Easy: 0, Medium: 0, Hard: 60 },
+  levelName: n => `Level ${n}: ${DressUp.levels[n-1][0]} customers, ${DressUp.levels[n-1][1]} things to choose` + (n === 5 ? ", with favorite colors" : ""),
+  describe(d) {
+    const h = { Easy: "Every piece says where it fits best.", Medium: "No labels, but you are told which pieces did not fit.", Hard: "No labels, and you are only told how many pieces fit." }[d];
+    return `${d}: ${h} ${timeRule(this.secs[d])} ${passText(d)}`;
+  },
+  play(level, diff) {
+    const D = C.dressup, [total, np] = this.levels[level - 1], parts = D.parts.slice(0, Math.min(np, D.parts.length)), useColor = np > D.parts.length;
+    const place = t => D.themes[t].slice(2), names = shuffle([...D.names]).slice(0, total);
+    let who = "", theme = "", color = "", loading = false;
+    const g = roundGame({ level, diff, total, secs: this.secs[diff], unit: "happy customers", reveal: () => `${who} left the boutique. `,
+      newRound(g) {
+        who = names[g.n - 1]; theme = pick(Object.keys(D.themes)); color = pick(D.colors);
+        loading = true; for (const s of Object.values(sel)) s.selectedIndex = 0; loading = false;
+        g.text = `Customer ${g.n} of ${total}: ${who} is going to ${D.themes[theme]}.` + (useColor ? ` Her favorite color is ${color.toLowerCase()}.` : "");
+      } });
+    const sel = {};
+    for (const [key, label, items] of parts)
+      sel[key] = choice(label.replace("_", ""), ["No " + key + " chosen yet", ...items.map(([n, th]) => n + (diff === "Easy" ? ` (good for ${th.map(place).join(" and ")})` : ""))]);
+    if (useColor) sel.color = choice("Color", ["No color chosen yet", ...D.colors]);
+    for (const s of Object.values(sel)) s.addEventListener("change", () => { if (!loading) play("rustle"); });
+    function chosen() {
+      const out = {};
+      for (const [key, , items] of parts) out[key] = sel[key].selectedIndex > 0 ? items[sel[key].selectedIndex - 1] : null;
+      if (useColor) out.color = sel.color.selectedIndex > 0 ? D.colors[sel.color.selectedIndex - 1] : null;
+      return out;
+    }
+    main.append(button("Show the outfit", () => {
+      if (cur.over) return overMsg();
+      const ch = chosen(), missing = Object.keys(ch).filter(k => !ch[k]);
+      if (missing.length) { play("wrong"); return say("Please choose " + missing.join(", ") + " first."); }
+      const wrong = Object.keys(ch).filter(k => k === "color" ? ch[k] !== color : !ch[k][1].includes(theme)), all = Object.keys(ch).length;
+      play("camera");
+      if (!wrong.length) { later(500, () => play("sparkle")); return g.done(true, `Gorgeous! ${who} loves her outfit for ${D.themes[theme]}. `, 40 * all); }
+      later(600, () => play("wrong"));
+      g.done(false, diff === "Hard" ? `${who} says ${all - wrong.length} of ${all} pieces fit. `
+        : `${who} says these do not fit ${D.themes[theme]}: ${wrong.join(", ")}. ` + (useColor && wrong.includes("color") ? `Her favorite color is ${color.toLowerCase()}. ` : ""));
+    }), button("Look in the mirror", () => {
+      const ch = chosen(), bits = Object.entries(ch).filter(([, v]) => v).map(([k, v]) => k === "color" ? v : v[0]), missing = Object.keys(ch).filter(k => !ch[k]);
+      say((bits.length ? "In the mirror: " + bits.join(", ") + "." : "Nothing chosen yet.") + (missing.length ? " Still to choose: " + missing.join(", ") + "." : "") + g.timeText());
+    }), button("Repeat the customer", () => say(g.text + g.timeText())));
+    g.next();
+    return g.intro("Customers come to your boutique. Dress each one for her event: choose each piece, then tap Show the outfit. Look in the mirror tells you what she is wearing.");
+  }
+};
+
+// ---------- Purple Trivia Party ----------
+const Trivia = {
+  key: "trivia", title: "Purple Trivia Party", levels: [[5,"easy"],[7,"easy"],[7,"medium"],[9,"medium"],[10,"hard"]],
+  secs: { Easy: 0, Medium: 30, Hard: 15 }, choices: { Easy: 3, Medium: 4, Hard: 4 },
+  levelName: n => `Level ${n}: ${Trivia.levels[n-1][0]} ${Trivia.levels[n-1][1]} questions`,
+  describe(d) { return `${d}: ${this.choices[d]} answers to choose from. ${timeRule(this.secs[d])} ${passText(d)}`; },
+  play(level, diff) {
+    const [total, tier] = this.levels[level - 1], k = this.choices[diff], pool = shuffle([...C.trivia[tier]]).slice(0, total);
+    let ans = "", opts = [];
+    const g = roundGame({ level, diff, total, secs: this.secs[diff], unit: "questions right", reveal: () => `The answer was ${ans}. `,
+      newRound(g) {
+        const [q, a, ...w] = pool[g.n - 1]; ans = a; opts = shuffle([a, ...shuffle([...w]).slice(0, k - 1)]);
+        btns.forEach((b, i) => { b.textContent = `${i + 1}. ${opts[i]}`; });
+        g.text = `Question ${g.n} of ${total}: ${q} Answers: ` + opts.map((o, i) => `${i + 1}, ${o}.`).join(" ");
+      } });
+    const btns = Array.from({ length: k }, (_, i) => button("", () => {
+      if (cur.over) return overMsg();
+      if (opts[i] === ans) { play("ding"); g.done(true, `Right! ${ans}. `, 100); }
+      else { play("buzz"); g.done(false, `Not quite. The answer was ${ans}. `); }
+    }));
+    main.append(...btns, button("Repeat the question", () => say(g.text + g.timeText())));
+    g.next();
+    return g.intro(`Answer ${total} questions. Tap an answer.`);
+  }
+};
+
+// ---------- Purple Word Scramble and Purple Anagrams ----------
+const WORD_DIFF = { secs: { Easy: 0, Medium: 90, Hard: 45 }, hints: { Easy: 3, Medium: 2, Hard: 1 }, clue: { Easy: true, Medium: true, Hard: false } };
+const describeWords = d => `${d}: ${WORD_DIFF.clue[d] ? "You get a clue." : "No clue unless you use a hint."} ${WORD_DIFF.hints[d]} hints for each word. ${timeRule(WORD_DIFF.secs[d])} ${passText(d)}`;
+// pickRound(n) returns {answer, accept (a Set), clue, shown (the letters), what}
+function wordPuzzle(level, diff, total, pickRound, rules, onRound) {
+  let r = {}, hints = 0, clueGiven = false;
+  const words = () => `${r.what} ${spell(r.shown)}.` + (clueGiven ? ` Clue: ${r.clue}.` : "");
+  const g = roundGame({ level, diff, total, secs: WORD_DIFF.secs[diff], unit: "words", reveal: () => `The word was ${r.answer}. `,
+    newRound(g) {
+      r = pickRound(g.n); hints = 0; clueGiven = WORD_DIFF.clue[diff]; input.value = "";
+      letters.textContent = r.shown.split("").join("  "); letters.setAttribute("aria-label", "Letters: " + spell(r.shown));
+      g.text = words(); if (onRound) onRound();
+    } });
+  const letters = el("p", { className: "letters", role: "text" }); main.append(letters);
+  const input = wordInput("Your answer", check);
+  function check() {
+    if (cur.over) return overMsg();
+    const guess = lettersOnly(input.value);
+    if (!guess) return say("Type your answer first.");
+    if (r.accept.has(guess)) { play("ding"); return g.done(true, `Yes! ${guess} is right. `, Math.max(20, 60 + 10 * guess.length - 25 * hints)); }
+    play("wrong"); input.value = "";
+    say(`${spell(guess)} is not it.${sameLetters(guess, r.shown) ? "" : " Use each letter once."} Try again.` + g.timeText());
+  }
+  main.append(button("Check my answer", check), button("Hint", () => {
+    if (cur.over) return overMsg();
+    if (hints >= WORD_DIFF.hints[diff]) { play("wrong"); return say("No hints left for this word."); }
+    hints++; play("hint");
+    if (!clueGiven) { clueGiven = true; g.text = words(); g.show(); return say(`Hint: ${r.clue}.`); }
+    say(`Hint: the word starts with ${spell(r.answer.slice(0, hints - (WORD_DIFF.clue[diff] ? 0 : 1)))}.`);
+  }), button("Spell the letters", () => say("Letters: " + spell(r.shown) + "." + g.timeText())),
+    button("Repeat", () => say(g.text + g.timeText())),
+    button("Skip this one", () => { if (cur.over) return overMsg(); play("wrong"); g.done(false, `Skipped. The word was ${r.answer}. `); }));
+  g.next();
+  return g.intro(rules);
+}
+const Scramble = {
+  key: "scramble", title: "Purple Word Scramble", levels: [[4,[4]],[5,[5]],[5,[6]],[6,[7]],[6,[8,9]]],
+  levelName: n => `Level ${n}: ${Scramble.levels[n-1][0]} words of ${Scramble.levels[n-1][1].join(" and ")} letters`,
+  describe: describeWords,
+  play(level, diff) {
+    const [total, lens] = this.levels[level - 1], pool = shuffle(lens.flatMap(n => C.words[n])).slice(0, total);
+    return wordPuzzle(level, diff, total, n => {
+      const [answer, clue] = pool[n - 1], accept = new Set([answer, ...[...ALL_WORDS].filter(w => sameLetters(w, answer))]);
+      let shown = answer; while (accept.has(shown)) shown = shuffle(answer.split("")).join("");
+      return { answer, accept, clue, shown, what: `Word ${n} of ${total}. The letters are` };
+    }, "Put the mixed-up letters in the right order to make a word. Type it and tap Check my answer.", () => play("tiles"));
+  }
+};
+const Anagrams = {
+  key: "anagrams", title: "Purple Anagrams", levels: [[4,3],[5,4],[5,5],[5,6],[5,7]],
+  levelName: n => `Level ${n}: ${Anagrams.levels[n-1][0]} words of ${Anagrams.levels[n-1][1]} letters` + (n === MAX_LEVEL ? " or more" : ""),
+  describe: describeWords,
+  play(level, diff) {
+    const total = this.levels[level - 1][0], pool = shuffle([...C.anagrams[level - 1]]).slice(0, total);
+    return wordPuzzle(level, diff, total, n => {
+      const [given, clue, answers] = pool[n - 1];
+      return { answer: answers[0], accept: new Set(answers), clue, shown: given, what: `Word ${n} of ${total}: make a new word from ${given}. The letters are` };
+    }, "Use all the letters of a word to make a different word. Type it and tap Check my answer.");
+  }
+};
+
+// ---------- Purple Hangman ----------
+const Hangman = {
+  key: "hangman", title: "Purple Hangman", levels: [[3,[4]],[3,[5]],[4,[6]],[4,[7]],[5,[8,9]]],
+  misses: { Easy: 8, Medium: 6, Hard: 5 }, clue: { Easy: true, Medium: true, Hard: false },
+  levelName: n => `Level ${n}: ${Hangman.levels[n-1][0]} words of ${Hangman.levels[n-1][1].join(" and ")} letters`,
+  describe(d) { return `${d}: ${this.misses[d]} wrong guesses allowed for each word. ${this.clue[d] ? "You get a clue." : "No clue."} ${passText(d)}`; },
+  play(level, diff) {
+    const [total, lens] = this.levels[level - 1], pool = shuffle(lens.flatMap(n => C.words[n])).slice(0, total), max = this.misses[diff], useClue = this.clue[diff];
+    let word = "", clue = "", found = new Set(), tried = new Set(), misses = 0;
+    const spoken = () => [...word].map(ch => found.has(ch) ? ch : "blank").join(", ");
+    const state = () => `The word: ${spoken()}. ${max - misses} wrong guesses left. Letters tried: ${[...tried].sort().join(", ") || "none yet"}.`;
+    function show(g) {
+      pat.textContent = [...word].map(ch => found.has(ch) ? ch : "_").join(" "); pat.setAttribute("aria-label", "Word: " + spoken());
+      g.text = `Word ${g.n} of ${total}, ${word.length} letters.` + (useClue ? ` Clue: ${clue}.` : "") + " " + state(); g.show();
+    }
+    const g = roundGame({ level, diff, total, secs: 0, unit: "words", reveal: () => `The word was ${word}. `,
+      newRound(g) { [word, clue] = pool[g.n - 1]; found = new Set(); tried = new Set(); misses = 0; input.value = ""; show(g); } });
+    const pat = el("p", { className: "letters", role: "text" }); main.append(pat);
+    const input = wordInput("Guess a letter or the whole word", guess);
+    const solved = () => { play("ding"); g.done(true, `You solved it! The word is ${word}. `, 50 + 15 * (max - misses) + 10 * word.length); };
+    function miss(msg) {
+      misses++; play("wrong");
+      if (misses >= max) { later(500, () => play("buzz")); return g.done(false, msg + `No wrong guesses left. The word was ${word}. `); }
+      show(g); say(msg + state());
+    }
+    function guess() {
+      if (cur.over) return overMsg();
+      const t = lettersOnly(input.value); input.value = "";
+      if (!t) return say("Type a letter first. " + state());
+      if (t.length > 1) return t === word ? solved() : miss(`${t} is not the word. `);
+      if (tried.has(t)) return say(`You already tried ${t}. ` + state());
+      tried.add(t);
+      if (!word.includes(t)) return miss(`No ${t}. `);
+      found.add(t);
+      if ([...word].every(ch => found.has(ch))) return solved();
+      play("tile"); const k = word.split(t).length - 1; show(g);
+      say(`Yes, ${t} is in the word` + (k > 1 ? ` ${k} times. ` : ". ") + state());
+    }
+    main.append(button("Check my guess", guess), button("Repeat the word so far", () => say(g.text)),
+      button("Skip this word", () => { if (cur.over) return overMsg(); play("wrong"); g.done(false, `Skipped. The word was ${word}. `); }));
+    g.next();
+    return g.intro("Guess the hidden word one letter at a time. Type a letter and tap Check my guess. You can also type the whole word.");
+  }
+};
+const GAMES = [Pairs, Shop, Cakes, DressUp, Trivia, Scramble, Hangman, Anagrams];
 
 // ---------- pages ----------
 function signIn() {
