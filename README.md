@@ -1,7 +1,23 @@
 # Purple Desserts
-Accessible games hub for blind and sighted players (GTK3 on Linux, plus an Android app): eight games with realistic sound effects: Purple Desserts Pairs, Purple Desserts Shop, Comfy Cakes, Purple Dress Up Boutique, Purple Trivia Party, Purple Word Scramble, Purple Hangman and Purple Anagrams.
+Accessible games hub for blind and sighted players (GTK3 on Linux, plus an Android app): eight games with realistic sound effects: Purple Desserts Pairs, Purple Decoration, Comfy Cakes, Purple Dress Up Boutique, Purple Trivia Party, Purple Word Scramble, Purple Hangman and Purple Anagrams.
 
 Build and run: `nix-build && ./result/bin/purple-desserts`
+
+## What's new in 2.3.0
+
+- Purple Decoration takes the place of Purple Desserts Shop (game 2 in the menu). Here you really decorate desserts.
+  - Decorate cakes, pies, cupcakes and cookies. First spread a base, such as buttercream, cream cheese frosting, fondant, royal icing, whipped cream, chocolate ganache, fruit glaze, toasted meringue, a lattice crust or sparkling sugar, in the color you choose.
+  - Then add decorations one at a time: choose the kind, the decoration, its color and where it goes (on top, in the center, around the edge, on the sides or around the bottom).
+  - 51 decorations in four kinds:
+    - Piped icing: rosettes, swirls, stars, shell border, dots, ruffles, drips, flowers, leaves, zigzags, lattice and writing (Happy Birthday, I love you, Congratulations).
+    - Candy: rainbow and chocolate sprinkles, nonpareils, sugar pearls, candy hearts, gumdrops, jelly beans, gummy bears, candy-coated chocolates, mini marshmallows, peppermint swirls, candy canes, lollipops, licorice ropes, rock candy, candy stars, chocolate chips and curls, sugar flowers, sugar butterflies, edible glitter and candy confetti.
+    - Fruit and nuts: cherries, strawberries, blueberries, raspberries, mint leaves, chopped nuts, coconut flakes and cookie crumbs.
+    - Finishing touches: birthday candles, a sparkler candle, caramel and chocolate drizzle, powdered sugar, edible gold leaf and a star cake topper.
+  - Customer orders: 40 levels, from 1 decoration on cupcakes and cookies up to 6 decorations on every dessert, where colors and places count. Easy lets you check your dessert before serving. Medium tells you what was missing. Hard has a timer, no extra decorations, and only tells you how many parts were right.
+  - Free decorating studio: no customers and no timer. Decorate any dessert you like, then show it off. It is saved to your creations, which you can read on the scoreboard.
+  - Every decoration is listed as a button. Press one to take it off. Look at my dessert reads out everything on it. Sighted players see a picture of the dessert.
+- New sounds: icing squeezed from a piping bag, sprinkles shaken from a jar, candy set down and frosting spread with a spatula. They are 24-bit, 48,000 Hz, stereo, like every sound.
+- Saved progress and scores from Purple Desserts Shop are kept in the saved file but no longer shown.
 
 ## What's new in 2.2.0
 
@@ -48,6 +64,7 @@ Build and run: `nix-build && ./result/bin/purple-desserts`
 - Trivia Party: Alt+1 to Alt+4 answer, Alt+R repeat the question.
 - Word Scramble and Anagrams: type the word and press Enter, Alt+H hint, Alt+L hear the letters, Alt+K skip, Alt+R repeat.
 - Hangman: type a letter or the whole word and press Enter, Alt+R the word so far.
+- Purple Decoration: Alt+B base frosting, Alt+O base color, Alt+I kind, Alt+D decoration, Alt+C decoration color, Alt+W where it goes, Alt+A add it, Alt+U undo the last decoration, Alt+T start a fresh dessert, Alt+L look at your dessert, Alt+V serve, Alt+K check against the order (Easy), Alt+R repeat the order, Alt+F free decorating studio and back. In the studio: Alt+E dessert to decorate, Alt+H show it off and save it.
 - Dress Up Boutique: Tab through the outfit pieces, Alt+L look in the mirror, Alt+W show the outfit, Alt+R repeat the customer.
 - Comfy Cakes: Alt+F flavor, Alt+S shape, Alt+I icing, Alt+T topping, Alt+Y layers, Alt+B bake, Alt+O repeat the order and time left.
 

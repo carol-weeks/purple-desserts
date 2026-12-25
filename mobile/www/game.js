@@ -1,4 +1,4 @@
-// Purple Desserts for Android: Purple Desserts Pairs, Purple Desserts Shop, Comfy Cakes, Purple Dress Up Boutique,
+// Purple Desserts for Android: Purple Desserts Pairs, Purple Decoration, Comfy Cakes, Purple Dress Up Boutique,
 // Purple Trivia Party, Purple Word Scramble, Purple Hangman and Purple Anagrams.
 // 40 levels (data/content.json, made by tools/make_levels.py) and Easy, Medium, Hard in each game; players sign in, progress and a scoreboard are saved.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3). GNU AGPL v3 or later.
@@ -122,35 +122,6 @@ const Pairs = {
     }
     refresh();
     return `Find the matching pairs. There are ${n} cards in ${n < 4 ? "one row of " + n : Math.floor(n / 4) + " rows of 4" + (n % 4 ? " and a last row of " + n % 4 : "")}.${limit ? ` You have ${limit} moves.` : ""}${L.quick ? " On this level the cards turn back faster." : ""} Tap a card to flip it. With TalkBack, double tap.`;
-  }
-};
-
-// ---------- Purple Desserts Shop ----------
-const Shop = {
-  key: "shop", title: "Purple Desserts Shop", levels: LV.shop,
-  diff: { Easy: [12, false], Medium: [10, false], Hard: [8, true] },
-  describe(d) { const [g, rep] = this.diff[d]; return `${d}: ${g} guesses. ${rep ? "Colors can repeat." : "Colors never repeat."}`; },
-  play(level, diff) {
-    const L = this.levels[level - 1], size = L.slots, nc = L.colors, rep = this.diff[diff][1], maxG = this.diff[diff][0] + L.extra;
-    const colors = ["Red","Blue","Green","Yellow","Purple","Orange","Pink","White"].slice(0, nc);
-    const secret = rep ? Array.from({ length: size }, () => pick(colors)) : shuffle([...colors]).slice(0, size);
-    let n = 0;
-    const slots = Array.from({ length: size }, (_, i) => choice(`Slot ${i + 1} color`, colors));
-    const count = a => a.reduce((m, x) => (m[x] = (m[x] || 0) + 1, m), {});
-    main.append(button("Check my guess", () => {
-      if (cur.over) return overMsg();
-      const g = slots.map(s => s.value), exact = g.filter((x, i) => x === secret[i]).length;
-      const cg = count(g), cs = count(secret);
-      const color = Object.keys(cg).reduce((t, k) => t + Math.min(cg[k], cs[k] || 0), 0) - exact;
-      n++;
-      const t = `Guess ${n}: ${g.join(", ")}. ${exact} in the right place, ${color} right color in the wrong place.`;
-      list.append(el("li", { textContent: t }));
-      if (exact === size) { play("register"); later(1300, () => play("win")); finish(true, ((maxG - n + 1) * 40 + level * 100) * MULT[diff], `You cracked it in ${n} guesses!`); }
-      else if (n >= maxG) { play("lose"); finish(false, 0, "Out of guesses. The pattern was " + secret.join(", ") + "."); }
-      else { play("coin"); say(t + ` ${maxG - n} guesses left.`); }
-    }));
-    const list = el("ul"); main.append(el("h2", { textContent: "Guess history" }), list);
-    return `Crack the secret pattern of ${size} colors, from ${nc} colors. ${rep ? "Colors can repeat." : "Colors never repeat."} Choose a color for each slot, then tap Check my guess. You get ${maxG} guesses.`;
   }
 };
 
@@ -431,7 +402,253 @@ const Hangman = {
     return g.intro("Guess the hidden word one letter at a time. Type a letter and tap Check my guess. You can also type the whole word.");
   }
 };
-const GAMES = [Pairs, Shop, Cakes, DressUp, Trivia, Scramble, Hangman, Anagrams];
+// ---------- Purple Decoration ----------
+const DECO = C.decorate, DECO_COLORS = Object.fromEntries(DECO.colors);
+const DECO_ITEMS = {};
+for (const [kind, items] of DECO.kinds) for (const [name, colored, shape, own, prefer] of items) DECO_ITEMS[name] = { name, colored, shape, own, prefer, kind };
+const DECO_GEOM = {
+  cake: { top: ["ell", 180, 92, 84, 22], center: ["pt", 180, 92], edge: ["rim", 180, 92, 98, 28], sides: ["rect", 88, 104, 184, 76], bottom: ["rim", 180, 188, 100, 28] },
+  pie: { top: ["ell", 180, 146, 74, 22], center: ["pt", 180, 146], edge: ["rim", 180, 146, 90, 30] },
+  cupcake: { top: ["ell", 180, 112, 54, 26], center: ["pt", 180, 84], edge: ["rim", 180, 136, 66, 12] },
+  cookie: { top: ["ell", 180, 125, 66, 66], center: ["pt", 180, 125], edge: ["rim", 180, 125, 82, 82] }
+};
+const DECO_COUNT = { top: 9, center: 1, edge: 14, sides: 10, bottom: 10 };
+function seeded(n) { let s = (n * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+function decoPoints(spot, geom, rnd, n) {
+  const g = geom[spot];
+  if (g[0] === "pt") return [[g[1], g[2]]];
+  if (g[0] === "rect") return Array.from({ length: n }, () => [g[1] + rnd() * g[3], g[2] + rnd() * g[4]]);
+  const [, cx, cy, rx, ry] = g;
+  if (g[0] === "rim") return Array.from({ length: n }, (_, k) => { const a = spot === "bottom" ? Math.PI * (k + .5) / n : 2 * Math.PI * k / n; return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)]; });
+  return Array.from({ length: n }, () => { const a = rnd() * 2 * Math.PI, r = Math.sqrt(rnd()) * .9; return [cx + rx * r * Math.cos(a), cy + ry * r * Math.sin(a)]; });
+}
+const Decorate = {
+  key: "decorate", title: "Purple Decoration", levels: LV.decorate, extra: { Easy: 2, Medium: 2, Hard: 0 }, maxOn: 12,
+  describe(d) {
+    const h = { Easy: "You can check your dessert against the order before you serve it, and you are told what was missing.",
+      Medium: "No checking before you serve, but you are told what was missing.",
+      Hard: "No checking, no extra decorations, and you are only told how many parts were right." }[d];
+    return `${d}: ${h} ${d === "Hard" ? "60 seconds, plus 20 seconds for each decoration." : "No time limit."} ${passText(d)}`;
+  },
+  play(level, diff) {
+    const L = this.levels[level - 1], items = L.items, colorsCount = L.colors, spotsCount = L.spots, extraOk = this.extra[diff], maxOn = this.maxOn;
+    const secs = diff === "Hard" ? 60 + 20 * items : 0;
+    let free = false, dessert = "cupcake", base = null, bcolor = null, placed = [], order = null, who = "", loading = false;
+    const names = shuffle([...C.dressup.names]);
+    const spotText = (s, d) => Object.fromEntries(DECO.desserts[d || dessert].spots)[s];
+    const decoText = (name, color, spot, d, colors = true, spots = true) => {
+      const it = DECO_ITEMS[name]; const t = it.colored && colors && color ? `${color.toLowerCase()} ${name}` : name;
+      return t + (spots && spot ? " " + spotText(spot, d) : "");
+    };
+    const baseText = (b, c) => c ? `${c.toLowerCase()} ${b}` : b;
+    const join = p => p.length === 1 ? p[0] : p.slice(0, -1).join(", ") + " and " + p[p.length - 1];
+    const g = roundGame({ level, diff, total: L.customers, secs, unit: "happy customers", reveal: () => `${who} could not wait any longer. `,
+      newRound(g) {
+        who = names[g.n - 1];
+        const key = pick(L.desserts), d = DECO.desserts[key], [b, fixed] = pick(d.bases);
+        const color = fixed ? null : pick(DECO.colors.slice(0, DECO.base_colors))[0], spots = d.spots.map(s => s[0]);
+        const decos = shuffle(Object.keys(DECO_ITEMS)).slice(0, items).map(name => {
+          const it = DECO_ITEMS[name], good = (it.prefer || []).filter(s => spots.includes(s));
+          return [name, it.colored ? pick(DECO.colors)[0] : null, pick(good.length ? good : spots)];
+        });
+        order = { dessert: key, base: b, color, decos };
+        setDessert(key);
+        g.text = `Customer ${g.n} of ${L.customers}: ${who} wants ${d.a} with ${baseText(b, color)}, decorated with ${join(decos.map(o => decoText(...o, key, colorsCount, spotsCount)))}.`;
+      } });
+    // the free studio's dessert choice
+    const freeBox = el("div", { hidden: true }); main.append(freeBox);
+    const dessertSel = choice("Dessert to decorate", Object.keys(DECO.desserts), freeBox);
+    dessertSel.addEventListener("change", () => { if (!loading && free) { setDessert(dessertSel.value); play("plop"); } });
+    const baseSel = choice("Base frosting", ["No base yet"]), bcolorSel = choice("Base color", DECO.colors.slice(0, DECO.base_colors).map(c => c[0]));
+    const fs = el("fieldset", {}, el("legend", { textContent: "Add a decoration" })); main.append(fs);
+    const kindSel = choice("Kind", DECO.kinds.map(k => k[0]), fs), decoSel = choice("Decoration", [], fs);
+    const dcolorSel = choice("Decoration color", DECO.colors.map(c => c[0]), fs), whereSel = choice("Where it goes", [], fs);
+    fs.append(button("Add decoration", add));
+    const onP = el("p", { className: "info" }), list = el("div"), canvas = el("canvas", { width: 360, height: 240, role: "img" });
+    canvas.style.maxWidth = "100%";
+    main.append(onP, list, canvas);
+    const fill = (sel, opts) => { sel.textContent = ""; for (const o of opts) sel.append(el("option", { textContent: o, value: o })); sel.selectedIndex = 0; };
+    function fillKind() { fill(decoSel, DECO.kinds[kindSel.selectedIndex][1].map(d => d[0])); onDeco(); }
+    function onDeco() { const it = DECO_ITEMS[decoSel.value]; dcolorSel.disabled = !it.colored; dcolorSel.parentNode.querySelector(".hint")?.remove(); if (!it.colored) dcolorSel.parentNode.append(el("span", { className: "hint", textContent: ` ${it.name} come in their own colors.` })); }
+    kindSel.addEventListener("change", fillKind); decoSel.addEventListener("change", onDeco);
+    const baseInfo = () => baseSel.selectedIndex > 0 ? DECO.desserts[dessert].bases[baseSel.selectedIndex - 1] : null;
+    function onBase() {
+      if (loading) return;
+      const b = baseInfo(); base = b ? b[0] : null; bcolorSel.disabled = !b || b[1] !== null;
+      bcolor = b && b[1] === null ? bcolorSel.value : null;
+      if (b) play("spread"); refresh();
+    }
+    baseSel.addEventListener("change", onBase); bcolorSel.addEventListener("change", onBase);
+    function setDessert(key) {
+      loading = true; dessert = key; base = null; bcolor = null; placed = [];
+      const d = DECO.desserts[key];
+      fill(baseSel, ["No base yet", ...d.bases.map(b => b[0])]); bcolorSel.selectedIndex = 0; bcolorSel.disabled = true;
+      fill(whereSel, d.spots.map(s => s[1]));
+      loading = false; refresh();
+    }
+    function describeDessert() {
+      let t = `Your ${dessert} has ${base ? baseText(base, bcolor) : "no base yet"}.`;
+      t += placed.length ? " Decorations: " + placed.map((p, i) => `${i + 1}, ${decoText(...p)}.`).join(" ") : " No decorations yet.";
+      return t;
+    }
+    function refresh() {
+      onP.textContent = placed.length ? `On your dessert: ${placed.length} decoration${placed.length !== 1 ? "s" : ""}. Tap a decoration to take it off.` : "On your dessert: no decorations yet.";
+      list.textContent = "";
+      placed.forEach((p, i) => list.append(button(`Take off ${i + 1}: ${decoText(...p)}`, () => remove(i))));
+      canvas.setAttribute("aria-label", "Picture of your dessert. " + describeDessert());
+      draw();
+    }
+    function add() {
+      if (cur.over && !free) return overMsg();
+      if (placed.length >= maxOn) { play("wrong"); return say(`Your dessert is full. It holds ${maxOn} decorations. Take one off first.`); }
+      const it = DECO_ITEMS[decoSel.value], color = it.colored ? dcolorSel.value : null, spot = DECO.desserts[dessert].spots[whereSel.selectedIndex][0];
+      placed.push([it.name, color, spot]);
+      play(["sprinkles", "dots", "dust", "sparkle"].includes(it.shape) ? "sprinkle" : it.kind === "Piped icing" || it.shape === "drip" ? "squeeze" : "plop");
+      refresh();
+      say(`Added ${decoText(it.name, color, spot)}. ${placed.length} decoration${placed.length !== 1 ? "s" : ""} on your dessert.`);
+    }
+    function remove(i) {
+      if (i < 0 || i >= placed.length) return say("There are no decorations to take off.");
+      const p = placed.splice(i, 1)[0]; play("rustle"); refresh();
+      const kids = list.querySelectorAll("button"); (kids[Math.min(i, kids.length - 1)] || baseSel).focus();
+      say(`Took off ${decoText(...p)}. ${placed.length} left.`);
+    }
+    function compare() {
+      const o = order, fixes = []; let right = 0;
+      const want = baseText(o.base, o.color);
+      if (!base) fixes.push(`spread the base: ${want}`);
+      else if (base !== o.base || bcolor !== o.color) fixes.push(`the base should be ${want}, not ${baseText(base, bcolor)}`);
+      else right++;
+      const unused = [...placed];
+      for (const [name, color, spot] of o.decos) {
+        const hit = unused.findIndex(p => p[0] === name && (!colorsCount || !color || p[1] === color) && (!spotsCount || p[2] === spot));
+        if (hit >= 0) { unused.splice(hit, 1); right++; continue; }
+        const near = unused.findIndex(p => p[0] === name);
+        if (near >= 0) {
+          const p = unused.splice(near, 1)[0], bits = [];
+          if (colorsCount && color && p[1] !== color) bits.push(`be ${color.toLowerCase()}, not ${p[1].toLowerCase()}`);
+          if (spotsCount && p[2] !== spot) bits.push(`go ${spotText(spot)}, not ${spotText(p[2])}`);
+          fixes.push(`the ${name} should ` + bits.join(" and "));
+        } else fixes.push("add " + decoText(name, color, spot, undefined, colorsCount, spotsCount));
+      }
+      const extra = unused.length - extraOk;
+      if (extra > 0) fixes.push(`take off ${extra} extra decoration${extra > 1 ? "s" : ""}` + (extraOk ? ` (a customer accepts up to ${extraOk} of your own)` : " (this customer wants only what was ordered)"));
+      return [right, fixes];
+    }
+    const btn = {};
+    btn.serve = button("Serve to the customer", () => {
+      if (cur.over) return overMsg();
+      if (!base && !placed.length) { play("wrong"); return say("Your dessert is still plain. Choose a base frosting first."); }
+      const [right, fixes] = compare(), total = 1 + order.decos.length;
+      if (!fixes.length) { play("register"); later(900, () => play("sparkle")); return g.done(true, `Delicious! ${who} loves the ${order.dessert}. `, 20 + 30 * items + 10 * items * (colorsCount + spotsCount)); }
+      later(300, () => play("wrong"));
+      g.done(false, diff === "Hard" ? `${who} says ${right} of ${total} parts are right` + (fixes.some(f => f.startsWith("take off")) ? ", and there are extra decorations. " : ". ") : `${who} says: ${fixes.join("; ")}. `);
+    });
+    btn.check = button("Check against the order", () => {
+      if (cur.over) return overMsg();
+      const [, fixes] = compare(); play("hint");
+      say((fixes.length ? "Still to do: " + fixes.join("; ") + "." : "Everything matches the order. Tap Serve to the customer.") + g.timeText());
+    });
+    btn.look = button("Look at my dessert", () => say(describeDessert() + (free ? "" : g.timeText())));
+    btn.undo = button("Undo the last decoration", () => remove(placed.length - 1));
+    btn.fresh = button("Start a fresh dessert", () => { setDessert(dessert); play("rustle"); say(`A fresh, plain ${dessert} is ready to decorate.`); });
+    btn.repeat = button("Repeat the order", () => say(g.text + g.timeText()));
+    btn.show = button("Show it off and save it", () => {
+      if (!base && !placed.length) { play("wrong"); return say("Your dessert is still plain. Choose a base or add a decoration first."); }
+      const text = describeDessert(), p = data.players[user];
+      p.creations = p.creations || []; p.creations.push({ date: today(), text }); p.creations = p.creations.slice(-50); save();
+      play("camera"); setTimeout(() => play("sparkle"), 600);
+      say(`${pick(["Beautiful!", "That looks delicious!", "What a work of art!", "Wonderful decorating!", "So pretty!", "A real showstopper!"])} ${text} Saved to your creations. You have ${p.creations.length}. You can read them on the scoreboard.`);
+    });
+    btn.free = button("Free decorating studio", () => {
+      stopTimers(); free = true; mode();
+      loading = true; dessertSel.value = dessert; loading = false; setDessert(dessert);
+      say("Free decorating studio. Choose a cake, pie, cupcake or cookie, and decorate it any way you like. Tap Show it off to save it to your creations. Tap Back to customer orders when you are done.");
+      dessertSel.focus();
+    });
+    btn.back = button("Finish the studio, back to customer orders", () => start(cur.game, cur.level, cur.diff));
+    function mode() {
+      freeBox.hidden = !free;
+      for (const [k, b] of Object.entries(btn)) b.hidden = ["serve", "repeat", "free"].includes(k) ? free : k === "check" ? free || diff !== "Easy" : ["show", "back"].includes(k) ? !free : false;
+      for (const p of main.querySelectorAll("p.info")) if (p.textContent.startsWith("Time left")) p.hidden = free || !secs;
+      if (free) { g.text = "Free decorating studio. No customers, no timer: decorate any dessert you like."; g.show(); }
+    }
+    main.append(...Object.values(btn));
+    function draw() {
+      const cx = canvas.getContext && canvas.getContext("2d"); if (!cx) return;
+      cx.fillStyle = "#f7f0ff"; cx.fillRect(0, 0, 360, 240);
+      const b = baseInfo(), baseCol = b ? (b[1] || DECO_COLORS[bcolor] || "#ffffff") : null, lattice = b && b[0] === "lattice crust";
+      const ell = (x, y, rx, ry, col, line = true) => { cx.beginPath(); cx.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI); cx.fillStyle = col; cx.fill(); if (line) { cx.strokeStyle = "#3b1560"; cx.lineWidth = 1.5; cx.stroke(); } };
+      const poly = (pts, col) => { cx.beginPath(); pts.forEach(([x, y], i) => i ? cx.lineTo(x, y) : cx.moveTo(x, y)); cx.closePath(); cx.fillStyle = col; cx.fill(); };
+      if (dessert === "cake") {
+        const side = baseCol || "#e8c48a"; ell(180, 188, 100, 28, side); cx.fillStyle = side; cx.fillRect(80, 92, 200, 96);
+        cx.strokeStyle = "#3b1560"; cx.beginPath(); cx.moveTo(80, 92); cx.lineTo(80, 188); cx.moveTo(280, 92); cx.lineTo(280, 188); cx.stroke();
+        ell(180, 92, 100, 28, baseCol || "#f0d39c");
+      } else if (dessert === "pie") {
+        poly([[84, 146], [276, 146], [252, 196], [108, 196]], "#a8a8b0"); ell(180, 146, 96, 32, "#d9a05b");
+        ell(180, 146, 80, 25, lattice || !baseCol ? "#b0303a" : baseCol);
+      } else if (dessert === "cupcake") {
+        poly([[118, 138], [242, 138], [226, 206], [134, 206]], "#c9a8f0"); cx.strokeStyle = "#7b3fb5"; cx.lineWidth = 1.5;
+        for (let x = 130; x < 236; x += 14) { cx.beginPath(); cx.moveTo(x, 140); cx.lineTo(180 + (x - 180) * .75, 204); cx.stroke(); }
+        ell(180, 128, 66, 22, "#c98a4a");
+        if (baseCol) for (const [ry, rx, y] of [[30, 64, 120], [24, 50, 104], [18, 34, 90]]) ell(180, y, rx, ry, baseCol);
+      } else {
+        ell(180, 125, 90, 90, "#d9a05b"); cx.fillStyle = "#8c5a2b";
+        for (const [x, y] of [[140, 90], [215, 110], [170, 170], [230, 160], [125, 150]]) { cx.beginPath(); cx.arc(x, y, 5, 0, 2 * Math.PI); cx.fill(); }
+        if (baseCol) ell(180, 125, 80, 80, baseCol);
+      }
+      const clipEll = (x, y, rx, ry) => { cx.save(); cx.beginPath(); cx.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI); cx.clip(); };
+      if (lattice) {
+        clipEll(180, 146, 80, 25); cx.strokeStyle = "#d9a05b"; cx.lineWidth = 7; cx.beginPath();
+        for (let k = -5; k <= 5; k++) { cx.moveTo(180 + k * 24 - 40, 116); cx.lineTo(180 + k * 24 + 40, 176); cx.moveTo(180 + k * 24 + 40, 116); cx.lineTo(180 + k * 24 - 40, 176); }
+        cx.stroke(); cx.restore();
+      }
+      const geom = DECO_GEOM[dessert];
+      placed.forEach(([name, color, spot], idx) => {
+        const it = DECO_ITEMS[name], cols = it.colored && color ? [DECO_COLORS[color]] : (it.own || ["#ffffff"]), rnd = seeded(idx * 7919 + name.length + 1);
+        let big = spot === "center" ? 2.2 : 1;
+        if (it.shape === "lattice") {
+          const t = geom.top; clipEll(t[1], t[2], t[3], t[4]); cx.strokeStyle = cols[0]; cx.lineWidth = 3; cx.beginPath();
+          for (let k = -6; k <= 6; k++) { cx.moveTo(t[1] + k * 16 - 30, t[2] - 40); cx.lineTo(t[1] + k * 16 + 30, t[2] + 40); cx.moveTo(t[1] + k * 16 + 30, t[2] - 40); cx.lineTo(t[1] + k * 16 - 30, t[2] + 40); }
+          cx.stroke(); cx.restore(); return;
+        }
+        if (it.shape === "text") {
+          const s = geom[spot], [x, y] = s[0] === "rect" ? [s[1] + s[3] / 2, s[2] + s[4] / 2] : [s[1], s[2]];
+          cx.font = "15px sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillStyle = cols[0]; cx.fillText(name.replace(" writing", ""), x, y); return;
+        }
+        let n = it.shape === "dust" ? 60 : ["sprinkles", "sparkle"].includes(it.shape) ? 24 : DECO_COUNT[spot], pts;
+        if (["sprinkles", "sparkle", "dust"].includes(it.shape) && spot === "center") { big = 1; pts = Array.from({ length: 12 }, () => [geom.center[1] + (rnd() * 28 - 14), geom.center[2] + (rnd() * 16 - 8)]); }
+        else pts = decoPoints(spot, geom, rnd, n);
+        pts.forEach(([x, y], k) => { cx.fillStyle = cx.strokeStyle = cols[k % cols.length]; mark(cx, it.shape, x, y, big, rnd); });
+      });
+    }
+    function mark(cx, shape, x, y, s, rnd) {
+      const outline = () => { cx.fill(); cx.strokeStyle = "rgba(51,26,77,.55)"; cx.lineWidth = .8; cx.stroke(); };
+      cx.lineWidth = 2 * s; cx.lineCap = "butt"; cx.beginPath();
+      if (shape === "blob") { cx.arc(x, y, 5 * s, 0, 2 * Math.PI); outline(); }
+      else if (shape === "dots") { cx.arc(x, y, 2.6 * s, 0, 2 * Math.PI); outline(); }
+      else if (shape === "star" || shape === "sparkle") {
+        const p = shape === "star" ? 5 : 4, [r1, r2] = shape === "star" ? [6 * s, 2.6 * s] : [4 * s, 1.2 * s];
+        for (let k = 0; k < p * 2; k++) { const r = k % 2 ? r2 : r1, a = -Math.PI / 2 + k * Math.PI / p; cx[k ? "lineTo" : "moveTo"](x + r * Math.cos(a), y + r * Math.sin(a)); }
+        cx.closePath(); outline();
+      } else if (shape === "wave") { cx.moveTo(x - 7 * s, y); cx.bezierCurveTo(x - 3 * s, y - 6 * s, x + 3 * s, y + 6 * s, x + 7 * s, y); cx.stroke(); }
+      else if (shape === "drip") { cx.lineWidth = 4 * s; cx.lineCap = "round"; cx.moveTo(x, y); cx.lineTo(x, y + (8 + rnd() * 10) * s); cx.stroke(); }
+      else if (shape === "flower") {
+        for (let k = 0; k < 5; k++) { const a = k * 2 * Math.PI / 5; cx.beginPath(); cx.arc(x + 4 * s * Math.cos(a), y + 4 * s * Math.sin(a), 2.6 * s, 0, 2 * Math.PI); cx.fill(); }
+        cx.fillStyle = "#ffe14d"; cx.beginPath(); cx.arc(x, y, 2 * s, 0, 2 * Math.PI); cx.fill();
+      } else if (shape === "leaf") { cx.ellipse(x, y, 6 * s, 2.6 * s, rnd() * Math.PI, 0, 2 * Math.PI); cx.fill(); }
+      else if (shape === "heart") { const r = 3 * s; cx.arc(x - r, y, r, Math.PI, 0); cx.arc(x + r, y, r, Math.PI, 0); cx.lineTo(x, y + 3 * r); cx.closePath(); outline(); }
+      else if (shape === "sprinkles") { const a = rnd() * Math.PI; cx.lineWidth = 2.4; cx.lineCap = "round"; cx.moveTo(x - 3 * Math.cos(a), y - 3 * Math.sin(a)); cx.lineTo(x + 3 * Math.cos(a), y + 3 * Math.sin(a)); cx.stroke(); }
+      else if (shape === "stick") { cx.lineWidth = 3 * s; cx.moveTo(x, y + 8 * s); cx.lineTo(x, y - 6 * s); cx.arc(x + 3 * s, y - 6 * s, 3 * s, Math.PI, 0); cx.stroke(); }
+      else if (shape === "candle") { cx.fillRect(x - 2 * s, y - 14 * s, 4 * s, 14 * s); cx.fillStyle = "#ffa61a"; cx.beginPath(); cx.arc(x, y - 17 * s, 2.6 * s, 0, 2 * Math.PI); cx.fill(); }
+      else if (shape === "dust") { cx.arc(x, y, 1.2, 0, 2 * Math.PI); cx.fill(); }
+    }
+    fillKind();
+    g.next(); mode();
+    return g.intro(`Customers order decorated desserts. Choose the base frosting and its color, then add each decoration: choose the kind, the decoration, its color and where it goes, and tap Add decoration. Look at my dessert tells you what is on it.${diff === "Easy" ? " Check against the order tells you what is still to do." : ""} The free decorating studio lets you decorate anything you like.`);
+  }
+};
+const GAMES = [Pairs, Decorate, Cakes, DressUp, Trivia, Scramble, Hangman, Anagrams];
 GAMES.forEach(g => { g.levelName = levelName(g); });
 
 // ---------- pages ----------
@@ -513,6 +730,9 @@ function scores() {
     const parts = DIFFS.map(d => (p.progress[g.key] || {})[d]).map((pr, i) => pr && pr.played ? `${DIFFS[i]}: level ${pr.unlocked} of ${MAX_LEVEL} unlocked, best score ${pr.best}, won ${pr.won} of ${pr.played} games.` : "").filter(Boolean);
     main.append(el("p", { textContent: `${g.title}: ` + (parts.join(" ") || "not played yet.") }));
   }
+  const made = p.creations || [];
+  main.append(el("h2", { textContent: `Your desserts from the Purple Decoration studio: ${made.length || "none yet"}` }));
+  if (made.length) main.append(el("ol", {}, ...[...made].reverse().map(c => el("li", { textContent: `${niceDate(c.date)}: ${c.text}` }))));
   main.append(button("Back to menu", () => menu()));
   say("Scoreboard. Swipe to read the scores.");
 }

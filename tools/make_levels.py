@@ -30,20 +30,22 @@ def pairs():
     return out
 
 
-def shop():
-    # slots and colors grow; within each, the extra guesses shrink from 2 to none
-    combos = [(s, c) for s in (3, 4, 5, 6) for c in range(s + 1, 9)]
+def decorate():
+    # 1 to 6 decorations; first cupcakes and cookies only, then cakes and pies too;
+    # then the colors count, then where each decoration goes counts; 2 to 6 customers
+    blocks = [(1, False, False, True), (2, False, False, True), (2, True, False, False), (3, True, False, False),
+              (3, True, True, False), (4, True, True, False), (5, True, True, False), (6, True, True, False)]
     out = []
-    for s, c in combos:
-        for extra in (2, 1, 0):
-            out.append((s, c, extra))
-    out = out[2:]  # level 1 is 3 slots and 4 colors with no extra guesses, like before
-    out = out[:LEVELS]
-    res = []
-    for s, c, extra in out:
-        more = {2: ", 2 extra guesses", 1: ", 1 extra guess", 0: ""}[extra]
-        res.append({"slots": s, "colors": c, "extra": extra, "name": f"{s} slots, {c} colors{more}"})
-    return res
+    for items, colors, spots, small in blocks:
+        for c in range(2, 7):
+            name = f"{c} customers, {items} decoration{'s' if items > 1 else ''} each"
+            name += ", cupcakes and cookies" if small else ", all desserts"
+            name += ", colors count" if colors else ""
+            name += ", places count" if spots else ""
+            out.append({"customers": c, "items": items, "colors": colors, "spots": spots,
+                        "desserts": ["cupcake", "cookie"] if small else ["cupcake", "cookie", "cake", "pie"],
+                        "name": name})
+    return out
 
 
 def cakes():
@@ -106,7 +108,7 @@ def dressup():
     return out
 
 
-levels = {"pairs": pairs(), "shop": shop(), "cakes": cakes(), "trivia": trivia(),
+levels = {"pairs": pairs(), "decorate": decorate(), "cakes": cakes(), "trivia": trivia(),
           "scramble": words((3, 4, 5, 6)), "anagrams": anagrams(),
           "hangman": words((2, 3, 4, 5)), "dressup": dressup()}
 for game, lv in levels.items():
