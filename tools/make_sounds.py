@@ -208,7 +208,7 @@ def wrong():
 
 
 def coin():
-    """Coins dropping on the counter (Shop: checking a guess)."""
+    """Coins dropping on the counter (Purple Decoration: a tip from a happy customer)."""
     out = []
     t = 0.0
     for k in range(3):
@@ -422,11 +422,63 @@ def hint():
     return [reverb(out[0], 0.25), reverb(out[1], 0.25, 1.1)]
 
 
+# ---- sounds for Purple Decoration (added in 2.3) ----
+def squeeze():
+    """A piping bag squeezed: a soft, wet hiss of icing that swells and fades, with a little pop at the end."""
+    out = [[], []]
+    n = int(0.55 * RATE)
+    s = noise(0.55)
+    s = [v * math.sin(math.pi * i / n) ** 1.5 for i, v in enumerate(s)]
+    s = filt(filt(s, "band", 900, 1.2), "low", 2500)
+    # the icing wobbles a little as it comes out
+    s = [v * (0.75 + 0.25 * math.sin(2 * math.pi * 11 * i / RATE)) for i, v in enumerate(s)]
+    pan_mix(out, s, 0, 1.0, -0.2)
+    pop = filt(env_exp(noise(0.03), 0.006, 0.0004), "band", 1400, 3)
+    pan_mix(out, mix(pop, env_exp(bell(380, 0.08, ((1, 1, .3),)), 0.02), 0, 0.5), 0.5, 0.6, 0.2)
+    return [reverb(out[0], 0.1, 0.4), reverb(out[1], 0.1, 0.45)]
+
+
+def sprinkle():
+    """Sprinkles shaken from a jar: many tiny ticks pattering down, spread from left to right."""
+    out = [[], []]
+    t = 0.0
+    for k in range(70):
+        g = filt(env_exp(noise(0.012), 0.0015, 0.0001), "band", rng.uniform(4000, 9000), 3)
+        pan_mix(out, g, t, rng.uniform(0.3, 1.0) * math.sin(math.pi * min(1, t / 0.6)) + 0.1, rng.uniform(-0.9, 0.9))
+        t += rng.uniform(0.004, 0.012)
+    return [reverb(out[0], 0.12, 0.4), reverb(out[1], 0.12, 0.45)]
+
+
+def plop():
+    """A candy set down on soft frosting: a small, round, soft thud."""
+    out = [[], []]
+    n = int(0.12 * RATE)
+    body, ph = [], 0.0
+    for i in range(n):
+        ph += (520 - 300 * i / n) / RATE
+        body.append(math.sin(2 * math.pi * ph) * math.exp(-i / (0.025 * RATE)))
+    tap = filt(env_exp(noise(0.03), 0.004, 0.0003), "band", 2200, 2)
+    pan_mix(out, mix(body, tap, 0, 0.25), 0, 1.0, 0.15)
+    return [reverb(out[0], 0.12, 0.4), reverb(out[1], 0.12, 0.45)]
+
+
+def spread():
+    """A spatula spreading frosting: two smooth strokes, one each way."""
+    out = [[], []]
+    for k in range(2):
+        s = noise(0.32)
+        s = [v * math.sin(math.pi * i / len(s)) ** 2 for i, v in enumerate(s)]
+        s = filt(filt(s, "band", 1600 + 500 * k, 0.9), "low", 3500)
+        pan_mix(out, s, k * 0.3, 0.9, -0.5 + k)
+    return [reverb(out[0], 0.1, 0.45), reverb(out[1], 0.1, 0.5)]
+
+
 SOUNDS = dict(click=click, flip=flip, match=match, wrong=wrong, coin=coin, register=register,
               bake=bake, perfect=perfect, tick=tick, win=win, lose=lose, levelup=levelup,
               doorbell=doorbell, door=door, timeout=timeout,
               rustle=rustle, camera=camera, sparkle=sparkle, ding=ding, buzz=buzz,
-              tile=tile, tiles=tiles, hint=hint)
+              tile=tile, tiles=tiles, hint=hint,
+              squeeze=squeeze, sprinkle=sprinkle, plop=plop, spread=spread)
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)

@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""Purple Desserts - eight accessible games in one hub: Purple Desserts Pairs, Purple Desserts Shop, Comfy Cakes,
+"""Purple Desserts - eight accessible games in one hub: Purple Desserts Pairs, Purple Decoration, Comfy Cakes,
 Purple Dress Up Boutique, Purple Trivia Party, Purple Word Scramble, Purple Hangman and Purple Anagrams.
 GTK3, fully keyboard playable, labelled for Orca, with realistic sound effects.
 Each game has 40 levels and Easy, Medium and Hard. Players sign in, their progress is saved,
 and a scoreboard keeps the best scores.
 Copyright (C) 2026 Carol and Josh (jhdrummer3). GNU AGPL v3 or later."""
 import os, sys, json, math, random, shutil, subprocess, hashlib, secrets, time, tempfile
-from collections import Counter
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gtk, Gdk, GLib
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 DIFFICULTIES = ("Easy", "Medium", "Hard")
 MULTIPLIER = {"Easy": 1, "Medium": 2, "Hard": 3}
 MAX_LEVEL = 40
@@ -376,80 +375,6 @@ class Pairs(Game):
 
     def hide(self, i, j):
         self.shown -= {i, j}; self.lock = False; self.refresh()
-
-
-# ---------- Purple Desserts Shop ----------
-class Shop(Game):
-    key, title = "shop", "Purple Desserts Shop"
-    COLORS = ["Red", "Blue", "Green", "Yellow", "Purple", "Orange", "Pink", "White"]
-    LEVELS = CONTENT["levels"]["shop"]
-    DIFF = {"Easy": (12, False), "Medium": (10, False), "Hard": (8, True)}  # guesses, colors may repeat
-
-    @classmethod
-    def describe(cls, diff):
-        g, rep = cls.DIFF[diff]
-        return f"{diff}: {g} guesses. " + ("Colors can repeat." if rep else "Colors never repeat.")
-
-    def intro(self):
-        rep = "Colors can repeat." if self.repeats else "Colors never repeat."
-        return (f"Crack the secret pattern of {self.size} colors, from {len(self.colors)} colors. {rep} "
-                f"Choose a color for each slot, then press Check. You get {self.max_guesses} guesses. "
-                "You are told how many are in the right place and how many are the right color in the wrong place.")
-
-    def __init__(self, say, finish):
-        super().__init__(say, finish)
-        self.slot_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        self.pack_start(self.slot_box, False, False, 0)
-        self.check = Gtk.Button(label="_Check my guess", use_underline=True)
-        self.check.connect("clicked", self.on_check)
-        self.pack_start(self.check, False, False, 0)
-        self.log = Gtk.TextView(editable=False, wrap_mode=Gtk.WrapMode.WORD)
-        self.log.get_accessible().set_name("Guess history")
-        sc = Gtk.ScrolledWindow(min_content_height=160); sc.add(self.log)
-        self.pack_start(sc, True, True, 0)
-        self.slots = []
-
-    def first_widget(self):
-        return self.slots[0]
-
-    def new_game(self):
-        self.size, ncolors = self.lv()["slots"], self.lv()["colors"]
-        self.max_guesses, self.repeats = self.DIFF[self.diff]
-        self.max_guesses += self.lv()["extra"]
-        self.colors = self.COLORS[:ncolors]
-        if self.repeats:
-            self.secret = [random.choice(self.colors) for _ in range(self.size)]
-        else:
-            self.secret = random.sample(self.colors, self.size)
-        self.guesses = []
-        self.log.get_buffer().set_text("")
-        clear(self.slot_box)
-        self.slots = [combo(self.colors, f"Slot {i + 1} color") for i in range(self.size)]
-        for i, c in enumerate(self.slots):
-            self.slot_box.pack_start(labelled(f"Slot _{i + 1}", c), False, False, 0)
-        self.slot_box.show_all()
-
-    def on_check(self, _b):
-        if self.over:
-            self.say("This game is over. Press Alt+N for a new game."); return
-        guess = [c.get_active_text() for c in self.slots]
-        exact = sum(a == b for a, b in zip(guess, self.secret))
-        color = sum((Counter(guess) & Counter(self.secret)).values()) - exact
-        self.guesses.append(f"Guess {len(self.guesses) + 1}: {', '.join(guess)}. "
-                            f"{exact} in the right place, {color} right color in the wrong place.")
-        self.log.get_buffer().set_text("\n".join(self.guesses))
-        left = self.max_guesses - len(self.guesses)
-        if exact == self.size:
-            play("register")
-            self.later(1300, play, "win")
-            score = ((left + 1) * 40 + self.level * 100) * MULTIPLIER[self.diff]
-            self.finish(True, score, f"You cracked it in {len(self.guesses)} guesses!")
-        elif left <= 0:
-            play("lose")
-            self.finish(False, 0, "Out of guesses. The pattern was " + ", ".join(self.secret) + ".")
-        else:
-            play("coin")
-            self.say(self.guesses[-1] + f" {left} guesses left.")
 
 
 # ---------- Comfy Cakes ----------
@@ -1149,7 +1074,595 @@ class DressUp(RoundGame):
         self.round_done(False, msg)
 
 
-GAMES = (Pairs, Shop, Cakes, DressUp, Trivia, Scramble, Hangman, Anagrams)
+# ---------- Purple Decoration ----------
+DECO = CONTENT["decorate"]
+DECO_COLORS = dict(DECO["colors"])  # name -> "#rrggbb"
+DECO_ITEMS = {d[0]: {"name": d[0], "colored": d[1], "shape": d[2], "own": d[3], "prefer": d[4], "kind": kind}
+              for kind, items in DECO["kinds"] for d in items}
+# where things go on the picture of each dessert: an area ("ell" x, y, rx, ry), a rim, or a box ("rect" x, y, w, h)
+DECO_GEOM = {
+    "cake": {"top": ("ell", 180, 92, 84, 22), "center": ("pt", 180, 92), "edge": ("rim", 180, 92, 98, 28),
+             "sides": ("rect", 88, 104, 184, 76), "bottom": ("rim", 180, 188, 100, 28)},
+    "pie": {"top": ("ell", 180, 146, 74, 22), "center": ("pt", 180, 146), "edge": ("rim", 180, 146, 90, 30)},
+    "cupcake": {"top": ("ell", 180, 112, 54, 26), "center": ("pt", 180, 84), "edge": ("rim", 180, 136, 66, 12)},
+    "cookie": {"top": ("ell", 180, 125, 66, 66), "center": ("pt", 180, 125), "edge": ("rim", 180, 125, 82, 82)},
+}
+DECO_COUNT = {"top": 9, "center": 1, "edge": 14, "sides": 10, "bottom": 10}
+
+
+def hex_rgb(h):
+    return int(h[1:3], 16) / 255, int(h[3:5], 16) / 255, int(h[5:7], 16) / 255
+
+
+def deco_points(spot, geom, rnd, n):
+    """Places on the picture for one decoration."""
+    g = geom[spot]
+    if g[0] == "pt":
+        return [(g[1], g[2])]
+    if g[0] == "rect":
+        _, x, y, w, h = g
+        return [(x + rnd.random() * w, y + rnd.random() * h) for _ in range(n)]
+    _, cx, cy, rx, ry = g
+    if g[0] == "rim":
+        front = spot == "bottom"  # only the front of the bottom edge can be seen
+        out = []
+        for k in range(n):
+            a = (math.pi * (k + 0.5) / n) if front else (2 * math.pi * k / n)
+            out.append((cx + rx * math.cos(a), cy + ry * math.sin(a)))
+        return out
+    out = []
+    for _ in range(n):
+        a, r = rnd.random() * 2 * math.pi, math.sqrt(rnd.random()) * 0.9
+        out.append((cx + rx * r * math.cos(a), cy + ry * r * math.sin(a)))
+    return out
+
+
+class Decorate(RoundGame):
+    key, title = "decorate", "Purple Decoration"
+    LEVELS, COUNT = CONTENT["levels"]["decorate"], "customers"
+    SECONDS = {"Easy": 0, "Medium": 0, "Hard": 60}  # Hard also gets 20 more seconds for each decoration
+    EXTRA = {"Easy": 2, "Medium": 2, "Hard": 0}  # extra decorations of your own that a customer accepts
+    MAX_ON = 12
+    UNIT = "happy customers"
+    PRAISE = ["Beautiful!", "That looks delicious!", "What a work of art!", "Wonderful decorating!",
+              "So pretty!", "A real showstopper!"]
+    save_creation = None  # the window sets this: saves a free studio dessert, returns how many are saved
+
+    @classmethod
+    def describe(cls, diff):
+        h = {"Easy": "You can check your dessert against the order before you serve it, and you are told what was missing.",
+             "Medium": "No checking before you serve, but you are told what was missing.",
+             "Hard": "No checking, no extra decorations, and you are only told how many parts were right."}[diff]
+        t = "60 seconds, plus 20 seconds for each decoration." if diff == "Hard" else "No time limit."
+        return f"{diff}: {h} {t} {cls.pass_text(cls, diff)}"
+
+    def rules(self):
+        check = " Alt+K checks it against the order." if self.diff == "Easy" else ""
+        return ("Customers order decorated desserts. Spread the base with Alt+B and Alt+O. "
+                "Then add each decoration: choose the kind, the decoration, its color and where it goes, "
+                "and press Alt+A. Alt+L looks at your dessert, Alt+V serves it, Alt+R repeats the order."
+                f"{check} Alt+F opens the free decorating studio, where you decorate anything you like.")
+
+    def __init__(self, say, finish):
+        super().__init__(say, finish)
+        self.loading = False
+        self.free = False
+        self.dessert, self.base, self.bcolor, self.placed = "cupcake", None, None, []
+
+        self.dessert_combo = combo([d for d in DECO["desserts"]], "Dessert to decorate")
+        self.dessert_combo.connect("changed", self.on_dessert)
+        self.dessert_row = labelled("D_essert to decorate", self.dessert_combo)
+        self.pack_start(self.dessert_row, False, False, 0)
+
+        self.base_combo = Gtk.ComboBoxText()
+        self.base_combo.get_accessible().set_name("Base frosting")
+        self.base_combo.connect("changed", self.on_base)
+        self.bcolor_combo = combo([c for c, _h in DECO["colors"][:DECO["base_colors"]]], "Base color")
+        self.bcolor_combo.connect("changed", self.on_base)
+        self.pack_start(labelled("_Base frosting", self.base_combo), False, False, 0)
+        self.pack_start(labelled("Base c_olor", self.bcolor_combo), False, False, 0)
+
+        adder = Gtk.Frame(label="Add a decoration")
+        abox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=6)
+        adder.add(abox)
+        self.kind_combo = combo([k for k, _items in DECO["kinds"]], "Kind of decoration")
+        self.kind_combo.connect("changed", self.on_kind)
+        self.deco_combo = Gtk.ComboBoxText()
+        self.deco_combo.get_accessible().set_name("Decoration")
+        self.deco_combo.connect("changed", self.on_deco)
+        self.dcolor_combo = combo([c for c, _h in DECO["colors"]], "Decoration color")
+        self.where_combo = Gtk.ComboBoxText()
+        self.where_combo.get_accessible().set_name("Where it goes")
+        for lab, w in (("K_ind", self.kind_combo), ("_Decoration", self.deco_combo),
+                       ("Decoration _color", self.dcolor_combo), ("_Where it goes", self.where_combo)):
+            abox.pack_start(labelled(lab, w), False, False, 0)
+        add = Gtk.Button(label="_Add decoration", use_underline=True)
+        add.connect("clicked", self.on_add)
+        abox.pack_start(add, False, False, 0)
+        self.pack_start(adder, False, False, 0)
+
+        self.on_lab = style(Gtk.Label(xalign=0, wrap=True), "info")
+        self.pack_start(self.on_lab, False, False, 0)
+        self.list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.pack_start(self.list_box, False, False, 0)
+
+        self.area = Gtk.DrawingArea()
+        self.area.set_size_request(360, 240)
+        self.area.connect("draw", self.on_draw)
+        self.area.get_accessible().set_name("Picture of your dessert")
+        self.pack_start(self.area, False, False, 0)
+
+        self.btns = {}
+        for key, label, fn in (("serve", "Ser_ve to the customer", self.on_serve),
+                               ("check", "Chec_k against the order", self.on_check),
+                               ("look", "_Look at my dessert", self.on_look),
+                               ("undo", "_Undo the last decoration", lambda *_: self.remove(len(self.placed) - 1)),
+                               ("fresh", "S_tart a fresh dessert", self.on_fresh),
+                               ("repeat", "_Repeat the order", self.repeat),
+                               ("show", "S_how it off and save it", self.on_show_off),
+                               ("free", "_Free decorating studio", self.on_free),
+                               ("back", "_Finish the studio, back to customer orders", self.on_back)):
+            b = Gtk.Button(label=label, use_underline=True)
+            b.connect("clicked", fn)
+            b.set_no_show_all(True)
+            self.pack_start(b, False, False, 0)
+            self.btns[key] = b
+        self.fill_kind()
+
+    # ----- widgets -----
+    def first_widget(self):
+        return self.dessert_combo if self.free else self.base_combo
+
+    def show_mode(self):
+        order = not self.free
+        self.dessert_row.set_no_show_all(order)
+        self.dessert_row.set_visible(self.free)
+        if self.free:
+            self.dessert_row.show_all()
+        for key, b in self.btns.items():
+            if key in ("serve", "repeat", "free"):
+                b.set_visible(order)
+            elif key == "check":
+                b.set_visible(order and self.diff == "Easy")
+            elif key in ("show", "back"):
+                b.set_visible(self.free)
+            else:
+                b.set_visible(True)
+        self.time_lab.set_visible(order and bool(self.seconds))
+
+    def fill_kind(self):
+        self.loading = True
+        items = DECO["kinds"][max(0, self.kind_combo.get_active())][1]
+        self.deco_combo.remove_all()
+        for d in items:
+            self.deco_combo.append_text(d[0])
+        self.deco_combo.set_active(0)
+        self.loading = False
+        self.on_deco()
+
+    def on_kind(self, *_):
+        self.fill_kind()
+
+    def cur_item(self):
+        return DECO_ITEMS[self.deco_combo.get_active_text()]
+
+    def on_deco(self, *_):
+        if self.deco_combo.get_active() < 0:
+            return
+        it = self.cur_item()
+        self.dcolor_combo.set_sensitive(it["colored"])
+        self.dcolor_combo.get_accessible().set_description(
+            "" if it["colored"] else f"{it['name'].capitalize()} come in their own colors.")
+
+    def set_dessert(self, key):
+        """Start a plain dessert of this kind."""
+        self.loading = True
+        self.dessert, self.base, self.bcolor, self.placed = key, None, None, []
+        d = DECO["desserts"][key]
+        self.base_combo.remove_all()
+        self.base_combo.append_text("No base yet")
+        for name, _fixed in d["bases"]:
+            self.base_combo.append_text(name)
+        self.base_combo.set_active(0)
+        self.bcolor_combo.set_active(0)
+        self.bcolor_combo.set_sensitive(False)
+        self.where_combo.remove_all()
+        for _k, text in d["spots"]:
+            self.where_combo.append_text(text)
+        self.where_combo.set_active(0)
+        self.loading = False
+        self.refresh()
+
+    def on_dessert(self, *_):
+        if self.loading or not self.free:
+            return
+        self.set_dessert(self.dessert_combo.get_active_text())
+        play("plop")
+
+    def base_info(self):
+        i = self.base_combo.get_active()
+        return DECO["desserts"][self.dessert]["bases"][i - 1] if i > 0 else None
+
+    def on_base(self, *_):
+        if self.loading:
+            return
+        b = self.base_info()
+        self.base = b[0] if b else None
+        self.bcolor_combo.set_sensitive(bool(b) and b[1] is None)
+        self.bcolor = self.bcolor_combo.get_active_text() if b and b[1] is None else None
+        self.bcolor_combo.get_accessible().set_description(
+            f"{b[0].capitalize()} has its own color." if b and b[1] else "")
+        if b:
+            play("spread")
+        self.refresh()
+
+    # ----- words -----
+    def spot_text(self, spot, dessert=None):
+        return dict(DECO["desserts"][dessert or self.dessert]["spots"])[spot]
+
+    def deco_text(self, name, color, spot, dessert=None, colors=True, spots=True):
+        it = DECO_ITEMS[name]
+        text = f"{color.lower()} {name}" if it["colored"] and colors and color else name
+        return text + (" " + self.spot_text(spot, dessert) if spots and spot else "")
+
+    @staticmethod
+    def base_text(base, color):
+        return f"{color.lower()} {base}" if color else base
+
+    @staticmethod
+    def join(parts):
+        return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+    def describe_dessert(self):
+        what = DECO["desserts"][self.dessert]["a"][2:]
+        text = f"Your {what} has " + (self.base_text(self.base, self.bcolor) if self.base else "no base yet") + "."
+        if self.placed:
+            text += " Decorations: " + " ".join(f"{i}, {self.deco_text(*p)}." for i, p in enumerate(self.placed, 1))
+        else:
+            text += " No decorations yet."
+        return text
+
+    def refresh(self):
+        clear(self.list_box)
+        n = len(self.placed)
+        self.on_lab.set_text(f"On your dessert: {n} decoration{'s' if n != 1 else ''}. Press a decoration to take it off."
+                             if n else "On your dessert: no decorations yet.")
+        for i, p in enumerate(self.placed):
+            b = Gtk.Button(label=f"Take off {i + 1}: {self.deco_text(*p)}")
+            b.connect("clicked", lambda _b, i=i: self.remove(i))
+            self.list_box.pack_start(b, False, False, 0)
+        self.list_box.show_all()
+        self.area.get_accessible().set_description(self.describe_dessert())
+        self.area.queue_draw()
+
+    # ----- decorating -----
+    def on_add(self, *_):
+        if self.over and not self.free:
+            return self.check_over()
+        if len(self.placed) >= self.MAX_ON:
+            play("wrong")
+            self.say(f"Your dessert is full. It holds {self.MAX_ON} decorations. Take one off first.")
+            return
+        it = self.cur_item()
+        color = self.dcolor_combo.get_active_text() if it["colored"] else None
+        spot = DECO["desserts"][self.dessert]["spots"][max(0, self.where_combo.get_active())][0]
+        self.placed.append((it["name"], color, spot))
+        if it["shape"] in ("sprinkles", "dots", "dust", "sparkle"):
+            play("sprinkle")
+        elif it["kind"] == "Piped icing" or it["shape"] == "drip":
+            play("squeeze")
+        else:
+            play("plop")
+        self.refresh()
+        self.say(f"Added {self.deco_text(it['name'], color, spot)}. "
+                 f"{len(self.placed)} decoration{'s' if len(self.placed) != 1 else ''} on your dessert.")
+
+    def remove(self, i):
+        if not 0 <= i < len(self.placed):
+            self.say("There are no decorations to take off.")
+            return
+        p = self.placed.pop(i)
+        play("rustle")
+        self.refresh()
+        kids = self.list_box.get_children()
+        (kids[min(i, len(kids) - 1)] if kids else self.base_combo).grab_focus()
+        self.say(f"Took off {self.deco_text(*p)}. {len(self.placed)} left.")
+
+    def on_fresh(self, *_):
+        self.set_dessert(self.dessert)
+        play("rustle")
+        self.say(f"A fresh, plain {self.dessert} is ready to decorate.")
+        self.base_combo.grab_focus()
+
+    def on_look(self, *_):
+        self.say(self.describe_dessert() + ("" if self.free else self.time_text()))
+
+    # ----- customer orders -----
+    def setup(self):
+        L = self.lv()
+        self.items, self.colors_count, self.spots_count = L["items"], L["colors"], L["spots"]
+        self.desserts = L["desserts"]
+        if self.diff == "Hard":
+            self.seconds += 20 * self.items
+        self.names = random.sample(CONTENT["dressup"]["names"], self.total)
+        self.free = False
+        self.show_mode()
+
+    def new_round(self):
+        self.who = self.names[self.n - 1]
+        key = random.choice(self.desserts)
+        d = DECO["desserts"][key]
+        base, fixed = random.choice(d["bases"])
+        color = None if fixed else random.choice(DECO["colors"][:DECO["base_colors"]])[0]
+        spots = [k for k, _t in d["spots"]]
+        order = []
+        for name in random.sample(list(DECO_ITEMS), self.items):
+            it = DECO_ITEMS[name]
+            good = [s for s in (it["prefer"] or []) if s in spots] or spots
+            order.append((name, random.choice(DECO["colors"])[0] if it["colored"] else None, random.choice(good)))
+        self.order = {"dessert": key, "base": base, "color": color, "decos": order}
+        self.set_dessert(key)
+        decos = [self.deco_text(*o, dessert=key, colors=self.colors_count, spots=self.spots_count) for o in order]
+        self.round_text = (f"Customer {self.n} of {self.total}: {self.who} wants {d['a']} with "
+                           f"{self.base_text(base, color)}, decorated with {self.join(decos)}.")
+
+    def reveal(self):
+        return f"{self.who} could not wait any longer. "
+
+    def compare(self):
+        """Compare the dessert with the order: (number of right parts, list of things to fix)."""
+        o, fixes, right = self.order, [], 0
+        want_base = self.base_text(o["base"], o["color"])
+        if not self.base:
+            fixes.append(f"spread the base: {want_base}")
+        elif self.base != o["base"] or self.bcolor != o["color"]:
+            fixes.append(f"the base should be {want_base}, not {self.base_text(self.base, self.bcolor)}")
+        else:
+            right += 1
+        unused = list(self.placed)
+        for name, color, spot in o["decos"]:
+            ok = lambda p: (p[0] == name and (not self.colors_count or not color or p[1] == color)
+                            and (not self.spots_count or p[2] == spot))
+            hit = next((p for p in unused if ok(p)), None)
+            if hit:
+                unused.remove(hit)
+                right += 1
+                continue
+            near = next((p for p in unused if p[0] == name), None)
+            if near:
+                unused.remove(near)
+                bits = []
+                if self.colors_count and color and near[1] != color:
+                    bits.append(f"be {color.lower()}, not {near[1].lower()}")
+                if self.spots_count and near[2] != spot:
+                    bits.append(f"go {self.spot_text(spot)}, not {self.spot_text(near[2])}")
+                fixes.append(f"the {name} should " + " and ".join(bits))
+            else:
+                fixes.append("add " + self.deco_text(name, color, spot, colors=self.colors_count, spots=self.spots_count))
+        extra = len(unused) - self.EXTRA[self.diff]
+        if extra > 0:
+            fixes.append(f"take off {extra} extra decoration{'s' if extra > 1 else ''}" +
+                         (" (this customer wants only what was ordered)" if not self.EXTRA[self.diff]
+                          else f" (a customer accepts up to {self.EXTRA[self.diff]} of your own)"))
+        return right, fixes
+
+    def on_check(self, *_):
+        if self.check_over():
+            return
+        _right, fixes = self.compare()
+        play("hint")
+        if fixes:
+            self.say("Still to do: " + "; ".join(fixes) + "." + self.time_text())
+        else:
+            self.say("Everything matches the order. Press Alt+V to serve it." + self.time_text())
+
+    def on_serve(self, *_):
+        if self.check_over():
+            return
+        if not self.base and not self.placed:
+            play("wrong")
+            self.say("Your dessert is still plain. Spread a base first with Alt+B.")
+            return
+        right, fixes = self.compare()
+        total = 1 + len(self.order["decos"])
+        what = DECO["desserts"][self.order["dessert"]]["a"][2:]
+        if not fixes:
+            play("register")
+            self.later(900, play, "sparkle")
+            self.round_done(True, f"Delicious! {self.who} loves the {what}. ",
+                            20 + 30 * self.items + 10 * self.items * (self.colors_count + self.spots_count))
+            return
+        self.later(300, play, "wrong")
+        if self.diff == "Hard":
+            msg = f"{self.who} says {right} of {total} parts are right"
+            msg += ", and there are extra decorations. " if any(f.startswith("take off") for f in fixes) else ". "
+        else:
+            msg = f"{self.who} says: " + "; ".join(fixes) + ". "
+        self.round_done(False, msg)
+
+    # ----- free decorating studio -----
+    def on_free(self, *_):
+        self.stop()
+        self.free = True
+        self.show_mode()
+        self.prompt_lab.set_text("Free decorating studio. No customers, no timer: decorate any dessert you like.")
+        self.loading = True
+        self.dessert_combo.set_active(list(DECO["desserts"]).index(self.dessert))
+        self.loading = False
+        self.set_dessert(self.dessert)
+        self.dessert_combo.grab_focus()
+        self.say("Free decorating studio. Choose a cake, pie, cupcake or cookie with Alt+E, and decorate it any way "
+                 "you like. Press Alt+H to show it off and save it to your creations. "
+                 "Alt+F goes back to customer orders.")
+
+    def on_back(self, *_):
+        self.free = False
+        self.start(self.level, self.diff)
+        self.base_combo.grab_focus()
+        self.say("Back to customer orders. " + self.intro())
+
+    def on_show_off(self, *_):
+        if not self.base and not self.placed:
+            play("wrong")
+            self.say("Your dessert is still plain. Spread a base or add a decoration first.")
+            return
+        text = self.describe_dessert()
+        play("camera")
+        self.later(600, play, "sparkle")
+        saved = self.save_creation(text) if self.save_creation else 0
+        tail = (f" Saved to your creations. You have {saved}. You can read them on the scoreboard."
+                if saved else "")
+        self.say(f"{random.choice(self.PRAISE)} {text}{tail}")
+
+    # ----- picture for sighted players -----
+    def on_draw(self, _w, cr):
+        alloc = self.area.get_allocation()
+        cr.translate(max(0, (alloc.width - 360) / 2), 0)
+        cr.set_source_rgb(0.97, 0.94, 1.0)
+        cr.rectangle(0, 0, 360, 240)
+        cr.fill()
+        b = self.base_info()
+        base_rgb = hex_rgb(b[1] if b and b[1] else DECO_COLORS.get(self.bcolor or "", "#ffffff")) if b else None
+        lattice = bool(b) and b[0] == "lattice crust"
+
+        def ell(cx, cy, rx, ry, rgb, outline=True):
+            cr.save(); cr.translate(cx, cy); cr.scale(rx, ry); cr.arc(0, 0, 1, 0, 2 * math.pi); cr.restore()
+            cr.set_source_rgb(*rgb); cr.fill_preserve() if outline else cr.fill()
+            if outline:
+                cr.set_source_rgb(0.23, 0.08, 0.38); cr.set_line_width(1.5); cr.stroke()
+
+        d = self.dessert
+        if d == "cake":
+            side = base_rgb or (0.91, 0.77, 0.54)
+            ell(180, 188, 100, 28, side)
+            cr.rectangle(80, 92, 200, 96); cr.set_source_rgb(*side); cr.fill()
+            cr.set_source_rgb(0.23, 0.08, 0.38); cr.set_line_width(1.5)
+            cr.move_to(80, 92); cr.line_to(80, 188); cr.move_to(280, 92); cr.line_to(280, 188); cr.stroke()
+            ell(180, 92, 100, 28, base_rgb or (0.94, 0.83, 0.61))
+        elif d == "pie":
+            cr.move_to(84, 146); cr.line_to(276, 146); cr.line_to(252, 196); cr.line_to(108, 196); cr.close_path()
+            cr.set_source_rgb(0.66, 0.66, 0.69); cr.fill()
+            ell(180, 146, 96, 32, (0.85, 0.63, 0.36))
+            ell(180, 146, 80, 25, (0.69, 0.19, 0.23) if lattice or not base_rgb else base_rgb)
+        elif d == "cupcake":
+            cr.move_to(118, 138); cr.line_to(242, 138); cr.line_to(226, 206); cr.line_to(134, 206); cr.close_path()
+            cr.set_source_rgb(0.79, 0.66, 0.94); cr.fill_preserve()
+            cr.set_source_rgb(0.23, 0.08, 0.38); cr.set_line_width(1.5); cr.stroke()
+            cr.set_source_rgb(0.48, 0.25, 0.71)
+            for x in range(130, 236, 14):
+                cr.move_to(x, 140); cr.line_to(180 + (x - 180) * 0.75, 204); cr.stroke()
+            ell(180, 128, 66, 22, (0.79, 0.54, 0.29))
+            if base_rgb:
+                for k, (ry, rx, y) in enumerate(((30, 64, 120), (24, 50, 104), (18, 34, 90))):
+                    ell(180, y, rx, ry, base_rgb)
+        else:
+            ell(180, 125, 90, 90, (0.85, 0.63, 0.36))
+            cr.set_source_rgb(0.55, 0.35, 0.17)
+            for x, y in ((140, 90), (215, 110), (170, 170), (230, 160), (125, 150)):
+                cr.arc(x, y, 5, 0, 2 * math.pi); cr.fill()
+            if base_rgb:
+                ell(180, 125, 80, 80, base_rgb)
+        if lattice:
+            cr.save(); cr.translate(180, 146); cr.scale(80, 25); cr.arc(0, 0, 1, 0, 2 * math.pi); cr.restore()
+            cr.clip()
+            cr.set_source_rgb(0.85, 0.63, 0.36); cr.set_line_width(7)
+            for k in range(-5, 6):
+                cr.move_to(180 + k * 24 - 40, 116); cr.line_to(180 + k * 24 + 40, 176)
+                cr.move_to(180 + k * 24 + 40, 116); cr.line_to(180 + k * 24 - 40, 176)
+            cr.stroke(); cr.reset_clip()
+
+        geom = DECO_GEOM[d]
+        for idx, (name, color, spot) in enumerate(self.placed):
+            it = DECO_ITEMS[name]
+            cols = [DECO_COLORS[color]] if it["colored"] and color else (it["own"] or ["#ffffff"])
+            rnd = random.Random(idx * 7919 + len(name))
+            shape = it["shape"]
+            big = 2.2 if spot == "center" else 1.0
+            if shape == "lattice":
+                g = geom["top"]
+                cr.save(); cr.translate(g[1], g[2]); cr.scale(g[3], g[4]); cr.arc(0, 0, 1, 0, 2 * math.pi); cr.restore()
+                cr.clip(); cr.set_source_rgb(*hex_rgb(cols[0])); cr.set_line_width(3)
+                for k in range(-6, 7):
+                    cr.move_to(g[1] + k * 16 - 30, g[2] - 40); cr.line_to(g[1] + k * 16 + 30, g[2] + 40)
+                    cr.move_to(g[1] + k * 16 + 30, g[2] - 40); cr.line_to(g[1] + k * 16 - 30, g[2] + 40)
+                cr.stroke(); cr.reset_clip()
+                continue
+            if shape == "text":
+                g = geom[spot]
+                x, y = (g[1] + g[3] / 2, g[2] + g[4] / 2) if g[0] == "rect" else (g[1], g[2])
+                words = name.replace(" writing", "")
+                cr.select_font_face("Sans"); cr.set_font_size(15)
+                ext = cr.text_extents(words)
+                cr.move_to(x - ext.width / 2, y + ext.height / 2)
+                cr.set_source_rgb(*hex_rgb(cols[0])); cr.show_text(words)
+                continue
+            n = 60 if shape == "dust" else 24 if shape in ("sprinkles", "sparkle") else DECO_COUNT[spot]
+            if shape in ("sprinkles", "sparkle", "dust") and spot == "center":
+                n, big = 12, 1.0  # a little pile in the middle
+                pts = [(geom["center"][1] + rnd.uniform(-14, 14), geom["center"][2] + rnd.uniform(-8, 8)) for _ in range(n)]
+            else:
+                pts = deco_points(spot, geom, rnd, n)
+            for k, (x, y) in enumerate(pts):
+                cr.set_source_rgb(*hex_rgb(cols[k % len(cols)]))
+                self.draw_mark(cr, shape, x, y, big, rnd, cols)
+
+    @staticmethod
+    def outline(cr):
+        """Fill, then a thin grey line around it, so white candy shows on white icing."""
+        cr.fill_preserve()
+        cr.set_source_rgba(0.2, 0.1, 0.3, 0.55)
+        cr.set_line_width(0.8)
+        cr.stroke()
+
+    @classmethod
+    def draw_mark(cls, cr, shape, x, y, s, rnd, cols):
+        cr.set_line_width(2 * s)
+        if shape == "blob":
+            cr.arc(x, y, 5 * s, 0, 2 * math.pi); cls.outline(cr)
+        elif shape == "dots":
+            cr.arc(x, y, 2.6 * s, 0, 2 * math.pi); cls.outline(cr)
+        elif shape in ("star", "sparkle"):
+            pts = 5 if shape == "star" else 4
+            r1, r2 = (6 * s, 2.6 * s) if shape == "star" else (4 * s, 1.2 * s)
+            for k in range(pts * 2):
+                r = r1 if k % 2 == 0 else r2
+                a = -math.pi / 2 + k * math.pi / pts
+                (cr.move_to if k == 0 else cr.line_to)(x + r * math.cos(a), y + r * math.sin(a))
+            cr.close_path(); cls.outline(cr)
+        elif shape == "wave":
+            cr.move_to(x - 7 * s, y)
+            cr.curve_to(x - 3 * s, y - 6 * s, x + 3 * s, y + 6 * s, x + 7 * s, y); cr.stroke()
+        elif shape == "drip":
+            cr.set_line_width(4 * s); cr.set_line_cap(1)
+            cr.move_to(x, y); cr.line_to(x, y + rnd.uniform(8, 18) * s); cr.stroke()
+        elif shape == "flower":
+            for k in range(5):
+                a = k * 2 * math.pi / 5
+                cr.arc(x + 4 * s * math.cos(a), y + 4 * s * math.sin(a), 2.6 * s, 0, 2 * math.pi); cr.fill()
+            cr.set_source_rgb(1, 0.88, 0.3); cr.arc(x, y, 2 * s, 0, 2 * math.pi); cr.fill()
+        elif shape == "leaf":
+            cr.save(); cr.translate(x, y); cr.rotate(rnd.uniform(0, math.pi)); cr.scale(6 * s, 2.6 * s)
+            cr.arc(0, 0, 1, 0, 2 * math.pi); cr.restore(); cr.fill()
+        elif shape == "heart":
+            r = 3 * s
+            cr.arc(x - r, y, r, math.pi, 0); cr.arc(x + r, y, r, math.pi, 0)
+            cr.line_to(x, y + 3 * r); cr.close_path(); cls.outline(cr)
+        elif shape == "sprinkles":
+            a = rnd.uniform(0, math.pi)
+            cr.set_line_width(2.4); cr.set_line_cap(1)
+            cr.move_to(x - 3 * math.cos(a), y - 3 * math.sin(a)); cr.line_to(x + 3 * math.cos(a), y + 3 * math.sin(a))
+            cr.stroke()
+        elif shape == "stick":
+            cr.set_line_width(3 * s); cr.move_to(x, y + 8 * s); cr.line_to(x, y - 6 * s)
+            cr.arc(x + 3 * s, y - 6 * s, 3 * s, math.pi, 0); cr.stroke()
+        elif shape == "candle":
+            cr.rectangle(x - 2 * s, y - 14 * s, 4 * s, 14 * s); cr.fill()
+            cr.set_source_rgb(1, 0.65, 0.1); cr.arc(x, y - 17 * s, 2.6 * s, 0, 2 * math.pi); cr.fill()
+        elif shape == "dust":
+            cr.arc(x, y, 1.2, 0, 2 * math.pi); cr.fill()
+
+
+GAMES = (Pairs, Decorate, Cakes, DressUp, Trivia, Scramble, Hangman, Anagrams)
 
 
 # ---------- hub ----------
@@ -1193,6 +1706,7 @@ class Window(Gtk.ApplicationWindow):
             self.games[cls.key] = g
             self.stack.add_named(g, cls.key)
             g.set_focus_vadjustment(self.scroller.get_vadjustment())
+        self.games["decorate"].save_creation = self.save_creation
         self.build_signin()
         self.build_menu()
         self.build_setup()
@@ -1429,6 +1943,16 @@ class Window(Gtk.ApplicationWindow):
             text += "Level not passed. Press Alt+N to try again, or Alt+M for the menu."
         self.say(text)
 
+    def save_creation(self, text):
+        """Keep a dessert from the free decorating studio. Returns how many the player has saved."""
+        if not self.user:
+            return 0
+        saved = self.store.player(self.user).setdefault("creations", [])
+        saved.append({"date": time.strftime("%Y-%m-%d"), "text": text})
+        del saved[:-50]  # keep the newest 50
+        self.store.save()
+        return len(saved)
+
     def later_sound(self, ms, name):
         g = self.game
         if g:
@@ -1469,6 +1993,10 @@ class Window(Gtk.ApplicationWindow):
                     parts.append(f"{d}: level {pr['unlocked']} of {MAX_LEVEL} unlocked, best score {pr['best']}, "
                                  f"won {pr['won']} of {pr['played']} games.")
             lines.append(f"{cls.title}: " + (" ".join(parts) if parts else "not played yet."))
+        made = p.get("creations", [])
+        lines += ["", f"Your desserts from the Purple Decoration studio: {len(made) or 'none yet'}."]
+        for i, c in enumerate(reversed(made), 1):
+            lines.append(f"{i}. {nice_date(c['date'])}: {c['text']}")
         buf = self.score_view.get_buffer()
         buf.set_text("\n".join(lines))
         buf.place_cursor(buf.get_start_iter())
